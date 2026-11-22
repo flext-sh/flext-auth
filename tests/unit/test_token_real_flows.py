@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 from datetime import UTC, datetime
+from typing import cast
 
 from flext_auth import FlextAuth, FlextAuthSettings, u as auth_u
 from flext_auth.providers import FlextAuthKeycloakProvider
@@ -185,10 +186,13 @@ class TestsFlextAuthKeycloakProvider:
     @staticmethod
     def test_keycloak_derives_canonical_scopes_from_groups_and_roles() -> None:
         """Realm groups and roles map to the canonical access scopes."""
-        claims: t.Auth.TokensClaimMap = {
-            "sub": "user-1",
-            "groups": ["cosmos-qas-viewer", "cosmos-editor"],
-        }
+        claims: t.Auth.TokensClaimMap = cast(
+            "t.Auth.TokensClaimMap",
+            {
+                "sub": "user-1",
+                "groups": ["cosmos-qas-viewer", "cosmos-editor"],
+            },
+        )
 
         scopes = tm.ok(FlextAuthKeycloakProvider.scopes_from_claims(claims))
 
@@ -198,7 +202,9 @@ class TestsFlextAuthKeycloakProvider:
     def test_keycloak_validates_a_real_signed_token() -> None:
         """A signed Keycloak token is accepted and its claims are readable."""
         secret = c.TEST_CREDENTIAL * 3
-        payload: t.Auth.TokensClaimMap = {"sub": "user-1", "groups": ["cosmos-admin"]}
+        payload: t.Auth.TokensClaimMap = cast(
+            "t.Auth.TokensClaimMap", {"sub": "user-1", "groups": ["cosmos-admin"]}
+        )
         token = tm.ok(auth_u.Auth.encode_token(payload, secret))
         provider = FlextAuthKeycloakProvider(
             settings={"secret_key": secret, "algorithm": "HS256"}
