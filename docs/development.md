@@ -76,7 +76,6 @@ python -c "from flext_auth import FlextAuth; u.Cli.print('Development setup comp
 
 ```bash
 # Canonical workspace lifecycle gates
-make fmt
 make check
 make test
 ```
@@ -272,7 +271,7 @@ make check
 make test
 
 # Format code
-make fmt
+make check
 ```
 
 ### 4. Contribution Guidelines
