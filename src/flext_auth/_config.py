@@ -119,11 +119,6 @@ class FlextAuthConfig(FlextSettings, FlextConfig, strict=True):
                 ge=1,
                 description="Minimum bcrypt hash length.",
             )
-            password_bcrypt_rounds: int = Field(
-                ge=4,
-                le=31,
-                description="Default bcrypt rounds.",
-            )
 
         class Session(
             BaseModel,
@@ -201,11 +196,6 @@ class FlextAuthConfig(FlextSettings, FlextConfig, strict=True):
             short_name_max: int = Field(
                 ge=1,
                 description="Maximum length for short names.",
-            )
-            bcrypt_rounds: int = Field(
-                ge=4,
-                le=31,
-                description="Bcrypt rounds for password hashing.",
             )
             default_token_expiry_minutes: int = Field(
                 ge=1,

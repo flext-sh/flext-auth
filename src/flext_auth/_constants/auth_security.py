@@ -73,8 +73,6 @@ class FlextAuthConstantsAuthSecurity(FlextAuthConstantsAuthClaims):
     "Minimum password strength score."
     CREDENTIALS_PASSWORD_MIN_BCRYPT_HASH_LENGTH: ClassVar[int] = 60
     "Minimum bcrypt hash length."
-    CREDENTIALS_PASSWORD_BCRYPT_ROUNDS: ClassVar[int] = 12
-    "Default bcrypt rounds."
 
     # ===== Session Constants =====
     SESSION_DEFAULT_EXPIRY_MINUTES: ClassVar[int] = 120
@@ -109,8 +107,6 @@ class FlextAuthConstantsAuthSecurity(FlextAuthConstantsAuthClaims):
     "Maximum length for short names (provider keys, capabilities)."
 
     # ===== Model Validation Constants =====
-    VALIDATION_BCRYPT_ROUNDS: ClassVar[int] = 12
-    "Bcrypt rounds for password hashing."
     VALIDATION_DEFAULT_TOKEN_EXPIRY_MINUTES: ClassVar[int] = 60
     "Default token expiry in minutes."
     VALIDATION_MAX_ROLE_NAME_LENGTH: ClassVar[int] = 50

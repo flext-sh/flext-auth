@@ -15,6 +15,20 @@ from flext_auth import c, m, p, r, s, u
 class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
     """Identity service using flext-core patterns and railway-oriented programming."""
 
+    def _hash_credential(self, credential: str) -> p.Result[str]:
+        """Hash a credential with the composed auth settings.
+
+        Returns:
+            The encoded hash or the hashing failure.
+
+        """
+        try:
+            return r[str].ok(
+                u.Auth.hash_password(credential, rounds=self.settings.Auth.hash_rounds)
+            )
+        except c.EXC_BROAD_IO_TYPE as exc:
+            return r[str].fail(f"Failed to hash credential: {exc}", exception=exc)
+
     def _handle_failed_attempt(self, identity: p.Auth.Identity) -> p.Result[bool]:
         """Count the failed attempt, lock after the configured limit, and persist it.
 
@@ -209,22 +223,13 @@ class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
             return r[p.Auth.Identity].fail(
                 f"Credential must be at least {min_length} characters long",
             )
-        return (
-            r[str]
-            .ok(
-                u.Auth.hash_password(
-                    credential,
-                    rounds=c.Auth.CREDENTIALS_PASSWORD_BCRYPT_ROUNDS,
-                )
-            )
-            .flat_map(
-                lambda ch: self.identity_manager.create_user(
-                    username=request.name,
-                    email=request.contact,
-                    password_hash=ch,
-                    roles=request.roles,
-                ),
-            )
+        return self._hash_credential(credential).flat_map(
+            lambda credential_hash: self.identity_manager.create_user(
+                username=request.name,
+                email=request.contact,
+                password_hash=credential_hash,
+                roles=request.roles,
+            ),
         )
 
     def reset_credential(self, identity_id: str, new_credential: str) -> p.Result[bool]:
@@ -265,10 +270,10 @@ class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
             return r[bool].fail(
                 f"New credential must be at least {min_length} characters long",
             )
-        return identity.update_credential(credential).flat_map(
-            lambda _: self.identity_manager.update_user(
+        return self._hash_credential(credential).flat_map(
+            lambda credential_hash: self.identity_manager.update_user(
                 identity.unique_id,
-                credential_hash=identity.credential_hash,
+                credential_hash=credential_hash,
             ).map(lambda _: True),
         )
 
