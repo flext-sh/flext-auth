@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 
 from flext_core import FlextSettings, m, t
 
+from flext_auth._constants.auth_claims import FlextAuthConstantsAuthClaims
 from flext_auth._constants.base import FlextAuthConstantsBase
 
 
@@ -172,7 +173,7 @@ class FlextAuthSettings(FlextSettings):
         hash_rounds: Annotated[
             int,
             m.Field(ge=4, le=31, description="Password hash rounds (bcrypt)"),
-        ] = 12
+        ] = FlextAuthConstantsAuthClaims.DEFAULT_HASH_ROUNDS
 
         @m.field_validator("secret_key", mode="before")
         @classmethod

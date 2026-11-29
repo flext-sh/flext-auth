@@ -6,9 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import bcrypt
-
-from flext_auth import c
+from flext_auth import u
 
 
 class FlextAuthModelsAuthCredential:
@@ -28,8 +26,7 @@ class FlextAuthModelsAuthCredential:
                 Salted bcrypt hash of the credential.
 
             """
-            salt = bcrypt.gensalt(rounds=c.Auth.CREDENTIALS_PASSWORD_BCRYPT_ROUNDS)
-            return bcrypt.hashpw(password.encode(), salt).decode()
+            return u.Auth.hash_password(password)
 
         @staticmethod
         def verify_password(password: str, hashed: str) -> bool:
@@ -43,7 +40,7 @@ class FlextAuthModelsAuthCredential:
                 Whether the credential matches the stored hash.
 
             """
-            return bcrypt.checkpw(password.encode(), hashed.encode())
+            return u.Auth.verify_password(password, hashed)
 
 
 __all__: list[str] = ["FlextAuthModelsAuthCredential"]
