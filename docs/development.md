@@ -76,16 +76,15 @@ python -c "from flext_auth import FlextAuth; u.Cli.print('Development setup comp
 
 ```bash
 # Canonical workspace lifecycle gates
-make fmt
 make check
-make test
+make tests
 ```
 
 ### Testing Commands
 
 ```bash
-# Full test suite
-make test # All tests (71/72 = 99%)
+# Incremental test selection (Testmon)
+make tests
 
 # Specific test suites
 pytest tests/unit/test_auth.py          # Core auth tests (28/28 passing)
@@ -258,7 +257,7 @@ make check
 # Make changes following FLEXT patterns
 
 # Test and check through the root dispatcher
-make test
+make tests
 make check
 ```
 
@@ -269,10 +268,7 @@ make check
 make check
 
 # Ensure all tests pass (or at least don't add new failures)
-make test
-
-# Format code
-make fmt
+make tests
 ```
 
 ### 4. Contribution Guidelines
