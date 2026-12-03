@@ -83,8 +83,8 @@ make tests
 ### Testing Commands
 
 ```bash
-# Full test suite
-make tests # All tests (71/72 = 99%)
+# Incremental test selection (Testmon)
+make tests
 
 # Specific test suites
 pytest tests/unit/test_auth.py          # Core auth tests (28/28 passing)
@@ -269,9 +269,6 @@ make check
 
 # Ensure all tests pass (or at least don't add new failures)
 make tests
-
-# Format code
-make check
 ```
 
 ### 4. Contribution Guidelines
