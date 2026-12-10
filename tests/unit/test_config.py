@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import MutableMapping
 
 from flext_auth import FlextAuth, FlextAuthConfig, FlextAuthSettings
+from flext_core import EnvSettingsSource
 from tests import TestsFlextAuthUtilities, c, m, t, tm, u
 
 
@@ -293,7 +294,7 @@ class TestsFlextAuthConfig:
         minimum = FlextAuthConfig.fetch_global().Auth.jwt.min_secret_key_length
         env_minimum = minimum + 1
         parameter_minimum = minimum + 2
-        source = m.EnvSettingsSource(FlextAuthConfig)
+        source = EnvSettingsSource(FlextAuthConfig)
         prefix = source.env_prefix
         delimiter = source.env_nested_delimiter
         environment: MutableMapping[str, str] = {}
