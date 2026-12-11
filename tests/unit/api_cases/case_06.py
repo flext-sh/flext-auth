@@ -43,21 +43,6 @@ class TestsFlextAuthApiCase06:
     @staticmethod
     def test_hash_password_method() -> None:
         """Test hash_password method functionality."""
-        identity = m.Auth.AuthIdentity(
-            domain_events=[],
-            name="testuser",
-            contact="test@example.com",
-            credential_hash="",
-            full_name="Test User",
-            is_active=True,
-            roles=[],
-            permissions=[],
-            token=c.DEFAULT_EMPTY_STRING,
-            session_id="",
-            failed_attempts=0,
-            locked_until=datetime.min.replace(tzinfo=UTC),
-            last_access=datetime.min.replace(tzinfo=UTC),
-        )
         credential_hash = u.Auth.hash_password(c.TEST_CREDENTIAL)
         tm.that(credential_hash, ne=c.TEST_CREDENTIAL)
         tm.that(len(credential_hash), gt=10)
