@@ -21,7 +21,8 @@ import secrets
 from typing import Annotated, Self
 from urllib.parse import urlsplit
 
-from flext_core import u, FlextSettings, m, t
+from flext_core import FlextSettings, m, t
+from pydantic_settings import SettingsConfigDict
 
 from flext_auth._constants.auth_claims import FlextAuthConstantsAuthClaims
 from flext_auth._constants.base import FlextAuthConstantsBase
