@@ -43,26 +43,10 @@ class TestsFlextAuthApiCase06:
     @staticmethod
     def test_hash_password_method() -> None:
         """Test hash_password method functionality."""
-        identity = m.Auth.AuthIdentity(
-            domain_events=[],
-            name="testuser",
-            contact="test@example.com",
-            credential_hash="",
-            full_name="Test User",
-            is_active=True,
-            roles=[],
-            permissions=[],
-            token=c.DEFAULT_EMPTY_STRING,
-            session_id="",
-            failed_attempts=0,
-            locked_until=datetime.min.replace(tzinfo=UTC),
-            last_access=datetime.min.replace(tzinfo=UTC),
-        )
-        result = u.Auth.update_identity_credential(identity, c.TEST_CREDENTIAL)
-        tm.ok(result.success)
-        tm.ok(result.value is True)
-        tm.that(identity.credential_hash, ne="StrongTestPass123!@#")
-        tm.that(len(identity.credential_hash), gt=10)
+        credential_hash = u.Auth.hash_password(c.TEST_CREDENTIAL)
+        tm.that(credential_hash, ne=c.TEST_CREDENTIAL)
+        tm.that(len(credential_hash), gt=10)
+        tm.ok(u.Auth.verify_password(c.TEST_CREDENTIAL, credential_hash))
 
     @staticmethod
     def test_verify_password_method() -> None:
@@ -83,8 +67,7 @@ class TestsFlextAuthApiCase06:
             locked_until=datetime.min.replace(tzinfo=UTC),
             last_access=datetime.min.replace(tzinfo=UTC),
         )
-        set_result = u.Auth.update_identity_credential(identity, strong_password)
-        tm.ok(set_result.success)
+        identity.credential_hash = u.Auth.hash_password(strong_password)
         verify_result = u.Auth.verify_identity_credential(identity, strong_password)
         tm.ok(verify_result.success)
         tm.ok(verify_result.value is True)
