@@ -14,7 +14,7 @@ import sys
 
 from flext_cli import settings
 
-from tests import c, m, tm, u
+from tests import c, tm, u
 
 
 class TestsFlextAuthImportCycle:
@@ -26,9 +26,9 @@ class TestsFlextAuthImportCycle:
         """``from flext_auth import u, m`` succeeds and exposes both namespaces."""
         code = "from flext_auth import m, u\nprint(u.__name__, m.__name__)\n"
         reported = tm.ok(
-            u.Cli.run(
+            u.Cli.run_raw(
                 [sys.executable, "-c", code],
-                m.Cli.RunRequest(timeout=int(settings.cli_process_heartbeat_seconds)),
+                timeout=int(settings.cli_process_heartbeat_seconds),
             ).map(lambda out: out.stdout.strip()),
         )
         tm.that(reported.split(), eq=["FlextAuthUtilities", "FlextAuthModels"])

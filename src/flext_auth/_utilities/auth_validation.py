@@ -9,9 +9,10 @@ from __future__ import annotations
 import secrets
 from datetime import datetime, timedelta
 
+import bcrypt
 from flext_api import r, u
 
-from flext_auth import c, m, p
+from flext_auth import c, p
 
 
 class FlextAuthUtilitiesAuthValidation:
@@ -132,7 +133,10 @@ class FlextAuthUtilitiesAuthValidation:
             Salted bcrypt hash of the credential.
 
         """
-        return m.Auth.PasswordUtil.hash_password(password, rounds=rounds)
+        salt = bcrypt.gensalt(
+            rounds=c.Auth.DEFAULT_HASH_ROUNDS if rounds is None else rounds,
+        )
+        return bcrypt.hashpw(password.encode(), salt).decode()
 
     @staticmethod
     def verify_password(password: str, hashed: str) -> bool:
@@ -146,7 +150,7 @@ class FlextAuthUtilitiesAuthValidation:
             Whether the credential matches the stored hash.
 
         """
-        return m.Auth.PasswordUtil.verify_password(password, hashed)
+        return bcrypt.checkpw(password.encode(), hashed.encode())
 
     @staticmethod
     def update_identity_credential(
