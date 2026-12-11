@@ -34,7 +34,7 @@ class TestsFlextAuthImportCycle:
         reported = tm.ok(
             u.Cli.run(
                 [sys.executable, "-c", code],
-                m.Cli.RunRequest(timeout=int(settings.cli_process_heartbeat_seconds)),
+                timeout=int(settings.cli_process_heartbeat_seconds),
             ).map(lambda out: out.stdout.strip()),
         )
         tm.that(reported.split(), eq=["FlextAuthUtilities", "FlextAuthModels"])
