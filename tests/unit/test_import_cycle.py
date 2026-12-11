@@ -22,9 +22,15 @@ class TestsFlextAuthImportCycle:
 
     @staticmethod
     @c.Tests.MARK.slow
-    def test_utilities_and_models_import_in_a_fresh_interpreter() -> None:
-        """``from flext_auth import u, m`` succeeds and exposes both namespaces."""
-        code = "from flext_auth import m, u\nprint(u.__name__, m.__name__)\n"
+    @c.Tests.MARK.parametrize(
+        "code",
+        [
+            "from flext_auth import u, m\nprint(u.__name__, m.__name__)\n",
+            "from flext_auth import m, u\nprint(u.__name__, m.__name__)\n",
+        ],
+    )
+    def test_utilities_and_models_import_in_a_fresh_interpreter(code: str) -> None:
+        """Both import orders expose the same public namespaces in a fresh process."""
         reported = tm.ok(
             u.Cli.run(
                 [sys.executable, "-c", code],

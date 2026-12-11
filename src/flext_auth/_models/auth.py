@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from flext_auth._models import (
-    FlextAuthModelsAuthCredential,
     FlextAuthModelsAuthIdentity,
     FlextAuthModelsAuthIdentityRequest,
     FlextAuthModelsAuthProviderConfig,
@@ -18,7 +17,6 @@ from flext_auth._models import (
 
 
 class FlextAuthModelsAuth(
-    FlextAuthModelsAuthCredential,
     FlextAuthModelsAuthSession,
     FlextAuthModelsAuthIdentityRequest,
     FlextAuthModelsAuthIdentity,

@@ -10,10 +10,9 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Self, cast
 
-from flext_api import m, r, u
+from flext_api import m, u
 
-from flext_auth import c, p, t
-from flext_auth._models import FlextAuthModelsAuthCredential
+from flext_auth import c, t
 
 
 class FlextAuthModelsAuthIdentity:
@@ -21,11 +20,6 @@ class FlextAuthModelsAuthIdentity:
 
     class AuthIdentity(m.Entity):
         """Generic identity/user entity with minimal fields."""
-
-        # Reference to PasswordUtil for use in methods
-        _password_util: type | None = (
-            None  # Will be set to Auth.PasswordUtil at class definition time
-        )
 
         name: Annotated[
             str,
@@ -171,44 +165,6 @@ class FlextAuthModelsAuthIdentity:
                 return False
             current_time: datetime = u.now()
             return current_time < self.locked_until
-
-        def update_credential(self, credential: str) -> p.Result[bool]:
-            """Update credential with bcrypt hashing via domain verb.
-
-            Args:
-                credential: Plain credential to hash and store.
-
-            Returns:
-                Success once the hash is stored; failure when hashing fails.
-
-            """
-            try:
-                self.credential_hash = (
-                    FlextAuthModelsAuthCredential.PasswordUtil.hash_password(credential)
-                )
-                return r[bool].ok(value=True)
-            except c.EXC_BROAD_IO_TYPE as exc:
-                return r[bool].fail(f"Failed to hash credential: {exc}", exception=exc)
-
-        def verify_credential(self, credential: str) -> p.Result[bool]:
-            """Verify a credential against stored hash using bcrypt.
-
-            Args:
-                credential: Plain credential to check.
-
-            Returns:
-                Success wrapping the match outcome; failure on verification
-                errors.
-
-            """
-            try:
-                valid = FlextAuthModelsAuthCredential.PasswordUtil.verify_password(
-                    credential,
-                    self.credential_hash,
-                )
-                return r[bool].ok(valid)
-            except c.EXC_BROAD_IO_TYPE as exc:
-                return r[bool].fail_op("Credential verification", exc)
 
         def with_successful_access(self) -> Self:
             """Record a successful access and reset the failure counters.
