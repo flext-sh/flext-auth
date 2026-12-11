@@ -152,5 +152,50 @@ class FlextAuthUtilitiesAuthValidation:
         """
         return bcrypt.checkpw(password.encode(), hashed.encode())
 
+    @staticmethod
+    def update_identity_credential(
+        identity: p.Auth.Identity, credential: str
+    ) -> p.Result[bool]:
+        """Hash and store a credential on an identity.
+
+        Args:
+            identity: Identity whose hash is replaced.
+            credential: Plain credential to hash and store.
+
+        Returns:
+            Success once the hash is stored; failure when hashing fails.
+
+        """
+        try:
+            identity.credential_hash = FlextAuthUtilitiesAuthValidation.hash_password(
+                credential
+            )
+            return r[bool].ok(value=True)
+        except c.EXC_BROAD_IO_TYPE as exc:
+            return r[bool].fail(f"Failed to hash credential: {exc}", exception=exc)
+
+    @staticmethod
+    def verify_identity_credential(
+        identity: p.Auth.Identity, credential: str
+    ) -> p.Result[bool]:
+        """Verify a credential against an identity's stored hash.
+
+        Args:
+            identity: Identity whose stored hash is checked.
+            credential: Plain credential to check.
+
+        Returns:
+            Success wrapping the match outcome; failure on verification errors.
+
+        """
+        try:
+            valid = FlextAuthUtilitiesAuthValidation.verify_password(
+                credential,
+                identity.credential_hash,
+            )
+            return r[bool].ok(valid)
+        except c.EXC_BROAD_IO_TYPE as exc:
+            return r[bool].fail_op("Credential verification", exc)
+
 
 __all__: list[str] = ["FlextAuthUtilitiesAuthValidation"]

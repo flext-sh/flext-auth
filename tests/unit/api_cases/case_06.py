@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from flext_auth import FlextAuth
+from flext_auth import FlextAuth, u
 from tests import c, m, tm
 from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
 
@@ -58,7 +58,7 @@ class TestsFlextAuthApiCase06:
             locked_until=datetime.min.replace(tzinfo=UTC),
             last_access=datetime.min.replace(tzinfo=UTC),
         )
-        result = identity.update_credential(c.TEST_CREDENTIAL)
+        result = u.Auth.update_identity_credential(identity, c.TEST_CREDENTIAL)
         tm.ok(result.success)
         tm.ok(result.value is True)
         tm.that(identity.credential_hash, ne="StrongTestPass123!@#")
@@ -83,12 +83,14 @@ class TestsFlextAuthApiCase06:
             locked_until=datetime.min.replace(tzinfo=UTC),
             last_access=datetime.min.replace(tzinfo=UTC),
         )
-        set_result = identity.update_credential(strong_password)
+        set_result = u.Auth.update_identity_credential(identity, strong_password)
         tm.ok(set_result.success)
-        verify_result = identity.verify_credential(strong_password)
+        verify_result = u.Auth.verify_identity_credential(identity, strong_password)
         tm.ok(verify_result.success)
         tm.ok(verify_result.value is True)
-        wrong_result = identity.verify_credential(c.TEST_CREDENTIAL + "_wrong")
+        wrong_result = u.Auth.verify_identity_credential(
+            identity, c.TEST_CREDENTIAL + "_wrong"
+        )
         tm.ok(wrong_result.success)
         tm.ok(wrong_result.value is False)
 
