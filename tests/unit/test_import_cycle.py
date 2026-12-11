@@ -12,9 +12,7 @@ from __future__ import annotations
 
 import sys
 
-from flext_cli import settings
-
-from tests import c, m, tm, u
+from tests import c, tm, u
 
 
 class TestsFlextAuthImportCycle:
@@ -34,7 +32,6 @@ class TestsFlextAuthImportCycle:
         reported = tm.ok(
             u.Cli.run(
                 [sys.executable, "-c", code],
-                m.Cli.RunRequest(timeout=int(settings.cli_process_heartbeat_seconds)),
             ).map(lambda out: out.stdout.strip()),
         )
         tm.that(reported.split(), eq=["FlextAuthUtilities", "FlextAuthModels"])
