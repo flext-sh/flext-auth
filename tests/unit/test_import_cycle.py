@@ -26,7 +26,7 @@ class TestsFlextAuthImportCycle:
         """``from flext_auth import u, m`` succeeds and exposes both namespaces."""
         code = "from flext_auth import m, u\nprint(u.__name__, m.__name__)\n"
         reported = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [sys.executable, "-c", code],
                 timeout=int(settings.cli_process_heartbeat_seconds),
             ).map(lambda out: out.stdout.strip()),
