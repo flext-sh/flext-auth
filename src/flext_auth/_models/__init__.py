@@ -13,7 +13,6 @@ from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from flext_auth._models.auth import FlextAuthModelsAuth
-    from flext_auth._models.auth_credential import FlextAuthModelsAuthCredential
     from flext_auth._models.auth_identity import FlextAuthModelsAuthIdentity
     from flext_auth._models.auth_identity_request import (
         FlextAuthModelsAuthIdentityRequest,
@@ -31,7 +30,6 @@ if TYPE_CHECKING:
 
 __all__: tuple[str, ...] = (
     "FlextAuthModelsAuth",
-    "FlextAuthModelsAuthCredential",
     "FlextAuthModelsAuthIdentity",
     "FlextAuthModelsAuthIdentityRequest",
     "FlextAuthModelsAuthKeycloak",
@@ -46,7 +44,6 @@ install_lazy_exports(
     globals(),
     {
         "FlextAuthModelsAuth": ".auth",
-        "FlextAuthModelsAuthCredential": ".auth_credential",
         "FlextAuthModelsAuthIdentity": ".auth_identity",
         "FlextAuthModelsAuthIdentityRequest": ".auth_identity_request",
         "FlextAuthModelsAuthKeycloak": ".auth_keycloak",
@@ -58,7 +55,6 @@ install_lazy_exports(
     public_exports=__all__,
     deferred_members=(
         "FlextAuthModelsAuth",
-        "FlextAuthModelsAuthCredential",
         "FlextAuthModelsAuthIdentity",
         "FlextAuthModelsAuthIdentityRequest",
         "FlextAuthModelsAuthKeycloak",

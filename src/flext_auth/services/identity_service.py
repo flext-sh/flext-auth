@@ -85,7 +85,7 @@ class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
             return r[p.Auth.Identity].fail(
                 "Account is locked due to too many failed attempts",
             )
-        verification_result = identity.verify_credential(credential)
+        verification_result = u.Auth.verify_identity_credential(identity, credential)
         if verification_result.failure:
             return r[p.Auth.Identity].from_failure(verification_result)
         if verification_result.value:
@@ -174,7 +174,7 @@ class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
         if identity_result.failure:
             return r[bool].from_failure(identity_result)
         identity = identity_result.value
-        verify_result = identity.verify_credential(current_credential)
+        verify_result = u.Auth.verify_identity_credential(identity, current_credential)
         if verify_result.failure:
             return verify_result
         if not verify_result.value:

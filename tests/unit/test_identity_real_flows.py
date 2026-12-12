@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_auth import FlextAuth, FlextAuthSettings
+from flext_auth import FlextAuth, FlextAuthSettings, u
 from tests import c, tm
 
 
@@ -44,7 +44,7 @@ class TestsFlextAuthIdentityRealFlows:
         credential = c.TEST_CREDENTIAL if operation == "access" else replacement
         reloaded = tm.ok(manager.fetch_user(identity.unique_id))
         tm.that(reloaded.credential_hash, has=f"${rounds:02d}$")
-        tm.ok(reloaded.verify_credential(credential), eq=True)
+        tm.ok(u.Auth.verify_identity_credential(reloaded, credential), eq=True)
         rejected_credential = (
             c.TEST_CREDENTIAL + "_wrong" if operation == "access" else c.TEST_CREDENTIAL
         )
@@ -143,7 +143,7 @@ class TestsFlextAuthIdentityRealFlows:
         stored = manager.update_user(
             identity.unique_id, credential_hash="invalid-bcrypt-hash"
         ).unwrap()
-        verification = stored.verify_credential(c.TEST_CREDENTIAL)
+        verification = u.Auth.verify_identity_credential(stored, c.TEST_CREDENTIAL)
         tm.fail(verification)
         tm.that(verification.exception, is_=ValueError)
         for result in (
@@ -181,4 +181,4 @@ class TestsFlextAuthIdentityRealFlows:
         tm.that(rejected.exception, is_=c.ValidationError)
         after = manager.fetch_user(registered.unique_id).unwrap()
         tm.that(after.failed_attempts, eq=before_failed_attempts)
-        tm.ok(after.verify_credential(c.TEST_CREDENTIAL), eq=True)
+        tm.ok(u.Auth.verify_identity_credential(after, c.TEST_CREDENTIAL), eq=True)
