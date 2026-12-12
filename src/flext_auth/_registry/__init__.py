@@ -17,19 +17,15 @@ if TYPE_CHECKING:
     from flext_auth._registry.mutation import FlextAuthRegistryMutation
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextAuthRegistryBase": ".base",
+    "FlextAuthRegistryLookup": ".lookup",
+    "FlextAuthRegistryMutation": ".mutation",
+}
+__all__ = (
     "FlextAuthRegistryBase",
     "FlextAuthRegistryLookup",
     "FlextAuthRegistryMutation",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextAuthRegistryBase": ".base",
-        "FlextAuthRegistryLookup": ".lookup",
-        "FlextAuthRegistryMutation": ".mutation",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

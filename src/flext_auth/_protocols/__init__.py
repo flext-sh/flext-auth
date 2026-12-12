@@ -31,7 +31,20 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextAuthProtocolsAuth": ".auth",
+    "FlextAuthProtocolsAuthIdentity": ".auth_identity",
+    "FlextAuthProtocolsAuthIdentityRequest": ".auth_identity_request",
+    "FlextAuthProtocolsAuthKeycloak": ".auth_keycloak",
+    "FlextAuthProtocolsAuthProvider": ".auth_provider",
+    "FlextAuthProtocolsAuthProviderConfig": ".auth_provider_config",
+    "FlextAuthProtocolsAuthResponse": ".auth_response",
+    "FlextAuthProtocolsAuthService": ".auth_service",
+    "FlextAuthProtocolsAuthSession": ".auth_session",
+    "FlextAuthProtocolsAuthTransport": ".auth_transport",
+    "FlextAuthProtocolsAuthUserIdentityExtras": ".auth_user_identity_extras",
+}
+__all__ = (
     "FlextAuthProtocolsAuth",
     "FlextAuthProtocolsAuthIdentity",
     "FlextAuthProtocolsAuthIdentityRequest",
@@ -45,34 +58,4 @@ __all__: tuple[str, ...] = (
     "FlextAuthProtocolsAuthUserIdentityExtras",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextAuthProtocolsAuth": ".auth",
-        "FlextAuthProtocolsAuthIdentity": ".auth_identity",
-        "FlextAuthProtocolsAuthIdentityRequest": ".auth_identity_request",
-        "FlextAuthProtocolsAuthKeycloak": ".auth_keycloak",
-        "FlextAuthProtocolsAuthProvider": ".auth_provider",
-        "FlextAuthProtocolsAuthProviderConfig": ".auth_provider_config",
-        "FlextAuthProtocolsAuthResponse": ".auth_response",
-        "FlextAuthProtocolsAuthService": ".auth_service",
-        "FlextAuthProtocolsAuthSession": ".auth_session",
-        "FlextAuthProtocolsAuthTransport": ".auth_transport",
-        "FlextAuthProtocolsAuthUserIdentityExtras": ".auth_user_identity_extras",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextAuthProtocolsAuth",
-        "FlextAuthProtocolsAuthIdentity",
-        "FlextAuthProtocolsAuthIdentityRequest",
-        "FlextAuthProtocolsAuthKeycloak",
-        "FlextAuthProtocolsAuthProvider",
-        "FlextAuthProtocolsAuthProviderConfig",
-        "FlextAuthProtocolsAuthResponse",
-        "FlextAuthProtocolsAuthService",
-        "FlextAuthProtocolsAuthSession",
-        "FlextAuthProtocolsAuthTransport",
-        "FlextAuthProtocolsAuthUserIdentityExtras",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

@@ -15,11 +15,9 @@ if TYPE_CHECKING:
     from tests.unit.test_registry_composition import TestsFlextAuthRegistryComposition
 
 
-__all__: tuple[str, ...] = ("TestsFlextAuthRegistryComposition",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextAuthRegistryComposition": ".test_registry_composition",
+}
+__all__ = ("TestsFlextAuthRegistryComposition",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"TestsFlextAuthRegistryComposition": ".test_registry_composition"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

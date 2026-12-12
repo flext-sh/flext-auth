@@ -20,7 +20,15 @@ if TYPE_CHECKING:
     from flext_auth._utilities.managers import FlextAuthUtilitiesManagers
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextAuthUtilitiesAuth": ".auth",
+    "FlextAuthUtilitiesAuthResponse": ".auth_response",
+    "FlextAuthUtilitiesAuthScopes": ".auth_scopes",
+    "FlextAuthUtilitiesAuthSession": ".auth_session",
+    "FlextAuthUtilitiesAuthValidation": ".auth_validation",
+    "FlextAuthUtilitiesManagers": ".managers",
+}
+__all__ = (
     "FlextAuthUtilitiesAuth",
     "FlextAuthUtilitiesAuthResponse",
     "FlextAuthUtilitiesAuthScopes",
@@ -29,24 +37,4 @@ __all__: tuple[str, ...] = (
     "FlextAuthUtilitiesManagers",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextAuthUtilitiesAuth": ".auth",
-        "FlextAuthUtilitiesAuthResponse": ".auth_response",
-        "FlextAuthUtilitiesAuthScopes": ".auth_scopes",
-        "FlextAuthUtilitiesAuthSession": ".auth_session",
-        "FlextAuthUtilitiesAuthValidation": ".auth_validation",
-        "FlextAuthUtilitiesManagers": ".managers",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextAuthUtilitiesAuth",
-        "FlextAuthUtilitiesAuthResponse",
-        "FlextAuthUtilitiesAuthScopes",
-        "FlextAuthUtilitiesAuthSession",
-        "FlextAuthUtilitiesAuthValidation",
-        "FlextAuthUtilitiesManagers",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

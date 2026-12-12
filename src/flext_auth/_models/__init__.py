@@ -28,7 +28,17 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextAuthModelsAuth": ".auth",
+    "FlextAuthModelsAuthIdentity": ".auth_identity",
+    "FlextAuthModelsAuthIdentityRequest": ".auth_identity_request",
+    "FlextAuthModelsAuthKeycloak": ".auth_keycloak",
+    "FlextAuthModelsAuthProviderConfig": ".auth_provider_config",
+    "FlextAuthModelsAuthResponse": ".auth_response",
+    "FlextAuthModelsAuthSession": ".auth_session",
+    "FlextAuthModelsAuthUserIdentityExtras": ".auth_user_identity_extras",
+}
+__all__ = (
     "FlextAuthModelsAuth",
     "FlextAuthModelsAuthIdentity",
     "FlextAuthModelsAuthIdentityRequest",
@@ -39,28 +49,4 @@ __all__: tuple[str, ...] = (
     "FlextAuthModelsAuthUserIdentityExtras",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextAuthModelsAuth": ".auth",
-        "FlextAuthModelsAuthIdentity": ".auth_identity",
-        "FlextAuthModelsAuthIdentityRequest": ".auth_identity_request",
-        "FlextAuthModelsAuthKeycloak": ".auth_keycloak",
-        "FlextAuthModelsAuthProviderConfig": ".auth_provider_config",
-        "FlextAuthModelsAuthResponse": ".auth_response",
-        "FlextAuthModelsAuthSession": ".auth_session",
-        "FlextAuthModelsAuthUserIdentityExtras": ".auth_user_identity_extras",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextAuthModelsAuth",
-        "FlextAuthModelsAuthIdentity",
-        "FlextAuthModelsAuthIdentityRequest",
-        "FlextAuthModelsAuthKeycloak",
-        "FlextAuthModelsAuthProviderConfig",
-        "FlextAuthModelsAuthResponse",
-        "FlextAuthModelsAuthSession",
-        "FlextAuthModelsAuthUserIdentityExtras",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

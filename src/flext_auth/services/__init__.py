@@ -18,21 +18,17 @@ if TYPE_CHECKING:
     from flext_auth.services.session_service import FlextAuthSessionService
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextAuthApplicationService": ".auth_service",
+    "FlextAuthIdentityService": ".identity_service",
+    "FlextAuthProviderService": ".provider_service",
+    "FlextAuthSessionService": ".session_service",
+}
+__all__ = (
     "FlextAuthApplicationService",
     "FlextAuthIdentityService",
     "FlextAuthProviderService",
     "FlextAuthSessionService",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextAuthApplicationService": ".auth_service",
-        "FlextAuthIdentityService": ".identity_service",
-        "FlextAuthProviderService": ".provider_service",
-        "FlextAuthSessionService": ".session_service",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)
