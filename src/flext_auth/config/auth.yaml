@@ -29,7 +29,6 @@ Auth:
     password_max_length: 128
     password_min_score: 3
     password_min_bcrypt_hash_length: 60
-    password_bcrypt_rounds: 12
   session:
     default_expiry_minutes: 120
     max_expiry_minutes: 1440
@@ -42,7 +41,6 @@ Auth:
     max_requests_per_hour: 1000
   validation:
     short_name_max: 64
-    bcrypt_rounds: 12
     default_token_expiry_minutes: 60
     max_role_name_length: 50
     max_role_description_length: 500

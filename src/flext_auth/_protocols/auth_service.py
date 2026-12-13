@@ -35,6 +35,9 @@ class FlextAuthProtocolsAuthService:
         @property
         def expiry_minutes(self) -> int: ...
 
+        @property
+        def hash_rounds(self) -> int: ...
+
     @runtime_checkable
     class Settings(p.Settings, Protocol):
         """Auth namespace capability over the existing core settings contract."""

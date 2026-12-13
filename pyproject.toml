@@ -1,8 +1,8 @@
 # @flext-generated: continuous
 # @flext-owner: flext-infra/config/codegen.yaml + flext-infra/src/flext_infra/templates/project/base/pyproject.toml.j2
 # @flext-adjust: MANAGED=conflict_sections + overwrite_project_keys. CUSTOM=preserve_project_keys and [tool.*] outside conflict_sections. Never edit this projection.
-# @flext-regenerate: make gen
-# @flext-rendered-by: flext-infra 0.12.1
+# @flext-regenerate: make check
+# @flext-rendered-by: flext-infra 0.12.3
 [build-system]
 build-backend = "hatchling.build"
 requires = ["hatchling"]
@@ -19,10 +19,11 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "bcrypt>=5.0.0",
+  "bcrypt",
   "flext-api @ git+https://github.com/flext-sh/flext-api.git@0.12.0-dev",
   "flext-core @ git+https://github.com/flext-sh/flext-core.git@0.12.0-dev",
   "pydantic>=2.14.1,<3",
+  "pydantic-settings",
   "PyJWT>=2.15.1",
 ]
 description = "FLEXT Auth - Enterprise Authentication & Authorization Service"
@@ -60,14 +61,10 @@ Homepage = "https://github.com/flext-sh/flext"
 
 [dependency-groups]
 dev = [
-  "properdocs>=1.6.7",                                # flext: derived member environment
-  "types-networkx",
-  "mkdocstrings-python>=2.0.9",
   "actionlint-py>=1.7.12.24",
-  "bandit>=1.9.4",
   "deptry",
-  "editables>=0.6",
-  "hypothesis",
+  "bandit>=1.9.4",
+  "properdocs>=1.6.7",
   "mkdocs-autorefs",
   "mkdocs-exclude>=1.0.2",
   "mkdocs-git-revision-date-localized-plugin>=1.5.4",
@@ -77,11 +74,12 @@ dev = [
   "mkdocs-redirects>=1.2.3",
   "mkdocs-section-index>=0.3.12",
   "mkdocstrings>=1.0.6",
-  "msgpack-types",
-  "platformdirs>=4.12.0",
+  "mkdocstrings-python>=2.0.9",
+  "editables>=0.6",
   "pymdown-extensions",
-  "pyrefly>=1.2.0",
+  "pyrefly>=1.5.0,<1.6",
   "pytest>=9.1.1",
+  "hypothesis",
   "pytest-asyncio",
   "pytest-benchmark",
   "pytest-cov",
@@ -91,32 +89,37 @@ dev = [
   "pytest-testmon>=2.2.0",
   "pytest-timeout",
   "pytest-xdist",
-  "ruff>=0.16.5",
-  "rumdl>=0.2.62",
-  "types-cachetools>=7.0.0.20260713",
-  "types-cffi>=2.1.0.20260827",
-  "types-click>=7.1.8",
+  "platformdirs>=4.12.0",
   "types-defusedxml>=0.7.0.20260504",
   "types-docker>=7.2.0.20260827",
   "types-grpcio",
   "types-jsonschema>=4.26.0.20260518",
   "types-ldap3>=2.9.13.20260827",
-  "types-openpyxl>=3.1.5.20260827",
-  "types-paramiko>=5.0.0.20260724",
+  "types-networkx",
+  "msgpack-types",
   "types-protobuf>=7.35.1.20260827",
   "types-psutil>=7.2.2.20260827",
   "types-psycopg2>=2.9.21.20260724",
+  "types-pyyaml>=6.0.12.20260815",
+  "types-requests>=2.33.0.20260712",
+  "types-openpyxl>=3.1.5.20260827",
+  "ruff>=0.16.5",
+  "rumdl>=0.2.62",
+  "vulture>=2.16",
+  "yamlfix>=1.19.1",
+  "flext-infra @ git+https://github.com/flext-sh/flext-infra.git@0.12.0-dev",
+  "flext-tests @ git+https://github.com/flext-sh/flext-tests.git@0.12.0-dev",
+  "types-cachetools>=7.0.0.20260713",
+  "types-cffi>=2.1.0.20260827",
+  "types-click>=7.1.8",
+  "types-paramiko>=5.0.0.20260724",
   "types-pyasn1>=0.6.0.20260724",
   "types-pyopenssl>=24.1.0.20240722",
   "types-python-dateutil>=2.9.0.20260807",
-  "types-pyyaml>=6.0.12.20260815",
   "types-redis>=4.6.0.20241004",
-  "types-requests>=2.33.0.20260712",
   "types-setuptools>=84.0.0.20260812",
   "types-tabulate>=0.10.0.20260508",
   "types-toml>=0.10.8.20260518",
-  "vulture>=2.16",
-  "yamlfix>=1.19.1",
 ]
 codegen = []
 
@@ -170,56 +173,12 @@ source = ["src"]
 known_first_party = ["flext_auth"]
 optional_dependencies_dev_groups = []
 
-[tool.mypy]
-allow_redefinition = true
-check_untyped_defs = true
-disable_error_code = [
-  "call-arg",
-  "prop-decorator",
-  "arg-type",
-  "assignment",
-  "attr-defined",
-  "has-type",
-  "list-item",
-  "misc",
-  "name-defined",
-  "no-any-return",
-  "override",
-  "unreachable",
-  "valid-type",
-  "var-annotated",
-]
-exclude = "(?s:(?:.+/)?[^/]*\\.bak)\\Z|(?s:(?:.+/)?[^/]*\\.egg\\-info/.*)\\Z|(?s:(?:.+/)?[^/]*\\.orig)\\Z|(?s:(?:.+/)?[^/]*\\.rej)\\Z|(?s:(?:.+/)?[^/]*\\.swp)\\Z|(?s:(?:.+/)?\\.agents\\-sync\\-home/.*)\\Z|(?s:(?:.+/)?\\.agents/.*)\\Z|(?s:(?:.+/)?\\.archive/.*)\\Z|(?s:(?:.+/)?\\.beads/.*)\\Z|(?s:(?:.+/)?\\.benchmarks/.*)\\Z|(?s:(?:.+/)?\\.bkp/.*)\\Z|(?s:(?:.+/)?\\.cache/.*)\\Z|(?s:(?:.+/)?\\.claude/.*)\\Z|(?s:(?:.+/)?\\.codex/.*)\\Z|(?s:(?:.+/)?\\.cursor/.*)\\Z|(?s:(?:.+/)?\\.gemini/.*)\\Z|(?s:(?:.+/)?\\.git/.*)\\Z|(?s:(?:.+/)?\\.hypothesis/.*)\\Z|(?s:(?:.+/)?\\.kilo/.*)\\Z|(?s:(?:.+/)?\\.mypy_cache/.*)\\Z|(?s:(?:.+/)?\\.omo/.*)\\Z|(?s:(?:.+/)?\\.opencode/.*)\\Z|(?s:(?:.+/)?\\.pylance_cache/.*)\\Z|(?s:(?:.+/)?\\.pyrefly_cache/.*)\\Z|(?s:(?:.+/)?\\.pytest_cache/.*)\\Z|(?s:(?:.+/)?\\.reports/.*)\\Z|(?s:(?:.+/)?\\.ruff_cache/.*)\\Z|(?s:(?:.+/)?\\.serena/.*)\\Z|(?s:(?:.+/)?\\.snapshots/.*)\\Z|(?s:(?:.+/)?\\.test\\-tmp/.*)\\Z|(?s:(?:.+/)?\\.tmp/.*)\\Z|(?s:(?:.+/)?\\.tox/.*)\\Z|(?s:(?:.+/)?\\.venv\\.[^/]*/.*)\\Z|(?s:(?:.+/)?\\.venv/.*)\\Z|(?s:(?:.+/)?\\.vscode/.*)\\Z|(?s:(?:.+/)?\\.worktrees/.*)\\Z|(?s:(?:.+/)?__pycache__/.*)\\Z|(?s:(?:.+/)?__pyrefly_virtual__/.*)\\Z|(?s:(?:.+/)?_tmp_[^/]*/.*)\\Z|(?s:(?:.+/)?build/.*)\\Z|(?s:(?:.+/)?dist\\-packages/.*)\\Z|(?s:(?:.+/)?dist/.*)\\Z|(?s:(?:.+/)?htmlcov/.*)\\Z|(?s:(?:.+/)?incoming/.*)\\Z|(?s:(?:.+/)?legado/.*)\\Z|(?s:(?:.+/)?node_modules/.*)\\Z|(?s:(?:.+/)?reports/.*)\\Z|(?s:(?:.+/)?site\\-packages/.*)\\Z|(?s:(?:.+/)?site/.*)\\Z|(?s:(?:.+/)?target/.*)\\Z|(?s:(?:.+/)?tests/fixtures/.*)\\Z|(?s:(?:.+/)?venv/.*)\\Z|(?s:\\.github/agents/.*)\\Z|(?s:\\.github/hooks/.*)\\Z|(?s:\\.github/instructions/.*)\\Z|(?s:\\.github/skills/.*)\\Z"
-explicit_package_bases = false
-extra_checks = true
-follow_imports = "normal"
-follow_untyped_imports = true
-local_partial_types = true
-mypy_path = ["src"]
-namespace_packages = false
-no_implicit_reexport = true
-plugins = ["pydantic.mypy"]
-python_version = "3.13"
-show_traceback = true
-strict_equality = true
-warn_redundant_casts = true
-warn_return_any = true
-warn_unreachable = true
-warn_unused_ignores = true
-
-[[tool.mypy.overrides]]
-follow_untyped_imports = true
-module = ["rope.*"]
-
-[tool.pydantic-mypy]
-init_forbid_extra = true
-init_typed = true
-warn_required_dynamic_aliases = true
-
 [tool.pyrefly]
 disable-project-excludes-heuristics = true
 project-excludes = [
   "**/*.bak",
+  "**/*.bkp",
+  "**/*.bkp.*",
   "**/*.egg-info/**",
   "**/*.orig",
   "**/*.rej",
@@ -364,121 +323,6 @@ unused-coroutine = "error"
 unused-ignore = "error"
 variance-mismatch = "error"
 
-[tool.pyright]
-exclude = [
-  "**/*.bak",
-  "**/*.egg-info/**",
-  "**/*.orig",
-  "**/*.rej",
-  "**/*.swp",
-  "**/.*",
-  "**/.agents-sync-home/**",
-  "**/.agents/**",
-  "**/.archive/**",
-  "**/.beads/**",
-  "**/.benchmarks/**",
-  "**/.bkp/**",
-  "**/.cache/**",
-  "**/.claude/**",
-  "**/.codex/**",
-  "**/.cursor/**",
-  "**/.gemini/**",
-  "**/.git/**",
-  "**/.hypothesis/**",
-  "**/.kilo/**",
-  "**/.mypy_cache/**",
-  "**/.omo/**",
-  "**/.opencode/**",
-  "**/.pylance_cache/**",
-  "**/.pyrefly_cache/**",
-  "**/.pytest_cache/**",
-  "**/.reports/**",
-  "**/.ruff_cache/**",
-  "**/.serena/**",
-  "**/.snapshots/**",
-  "**/.test-tmp/**",
-  "**/.tmp/**",
-  "**/.tox/**",
-  "**/.venv.*/**",
-  "**/.venv/**",
-  "**/.vscode/**",
-  "**/.worktrees/**",
-  "**/__pycache__/**",
-  "**/__pyrefly_virtual__/**",
-  "**/_tmp_*/**",
-  "**/build/**",
-  "**/dist-packages/**",
-  "**/dist/**",
-  "**/htmlcov/**",
-  "**/incoming/**",
-  "**/legado/**",
-  "**/node_modules/**",
-  "**/reports/**",
-  "**/site-packages/**",
-  "**/site/**",
-  "**/target/**",
-  "**/tests/fixtures/**",
-  "**/venv/**",
-  ".github/agents/**",
-  ".github/hooks/**",
-  ".github/instructions/**",
-  ".github/skills/**",
-]
-extraPaths = ["src", "."]
-include = ["conftest.py", "examples", "src", "tests"]
-pythonPlatform = "Linux"
-pythonVersion = "3.13"
-reportAbstractUsage = "none"
-reportArgumentType = "none"
-reportAssignmentType = "none"
-reportAttributeAccessIssue = "none"
-reportCallIssue = "none"
-reportConstantRedefinition = "error"
-reportGeneralTypeIssues = "none"
-reportIncompatibleMethodOverride = "error"
-reportIncompatibleVariableOverride = "none"
-reportInconsistentConstructor = "error"
-reportInvalidTypeForm = "none"
-reportMissingImports = "error"
-reportMissingModuleSource = "error"
-reportMissingTypeArgument = "none"
-reportMissingTypeStubs = "none"
-reportPrivateUsage = "error"
-reportReturnType = "none"
-reportUndefinedVariable = "none"
-reportUnknownArgumentType = "none"
-reportUnknownLambdaType = "none"
-reportUnknownMemberType = "none"
-reportUnknownParameterType = "none"
-reportUnknownVariableType = "none"
-reportUnnecessaryCast = "error"
-reportUnnecessaryComparison = "error"
-reportUnnecessaryIsInstance = "none"
-reportUntypedFunctionDecorator = "none"
-reportUnusedClass = "error"
-reportUnusedFunction = "error"
-reportUnusedImport = "error"
-reportUnusedVariable = "error"
-typeCheckingMode = "strict"
-useLibraryCodeForTypes = true
-venv = ".venv"
-venvPath = "."
-
-[[tool.pyright.executionEnvironments]]
-extraPaths = ["src", "."]
-reportPrivateUsage = "error"
-root = "src"
-
-[[tool.pyright.executionEnvironments]]
-extraPaths = [".", "src"]
-reportPrivateUsage = "error"
-root = "tests"
-
-[[tool.pyright.executionEnvironments]]
-extraPaths = [".", "src"]
-reportPrivateUsage = "error"
-root = "examples"
-
 [tool.pytest.ini_options]
 addopts = [
   "--benchmark-disable",
@@ -522,6 +366,8 @@ timeout_method = "signal"
 [tool.ruff]
 extend-exclude = [
   "**/*.bak",
+  "**/*.bkp",
+  "**/*.bkp.*",
   "**/*.egg-info/**",
   "**/*.orig",
   "**/*.rej",
@@ -679,6 +525,14 @@ section_whitelines = 1
 whitelines = 1
 
 [tool.uv]
+link-mode = "copy"
+override-dependencies = [
+  "rope @ git+https://github.com/marlon-costa-dc/rope.git@29730e558b185e4db44216ba43f0270547906e8b",
+  "flext-api @ git+https://github.com/flext-sh/flext-api.git@0.12.0-dev",
+  "flext-core @ git+https://github.com/flext-sh/flext-core.git@0.12.0-dev",
+  "flext-infra @ git+https://github.com/flext-sh/flext-infra.git@0.12.0-dev",
+  "flext-tests @ git+https://github.com/flext-sh/flext-tests.git@0.12.0-dev",
+]
 constraint-dependencies = [
   "pillow>=13.0.0",
   "soupsieve>=4.0.0",
@@ -688,12 +542,8 @@ constraint-dependencies = [
   "filelock>=4.2.1",
   "uv>=0.13.4",
 ]
-environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 exclude-newer = "P10D"
-link-mode = "clone"
-override-dependencies = [
-  "rope @ git+https://github.com/marlon-costa-dc/rope.git@3a0cb69024fb5f17ba32064bf6c294d016c7d9d8",
-]
+environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 [[tool.uv.cache-keys]]
 file = "pyproject.toml"
 
@@ -706,7 +556,30 @@ file = "setup.cfg"
 [[tool.uv.cache-keys]]
 file = "src/**"
 
+
+[[tool.uv.exclude-dependencies]]
+dependencies = ["flext-auth"]
+
+[tool.uv.exclude-dependencies.package]
+name = "flext-api"
+
+[[tool.uv.exclude-dependencies]]
+dependencies = ["flext-auth"]
+
+[tool.uv.exclude-dependencies.package]
+name = "flext-core"
+
+[[tool.uv.exclude-dependencies]]
+dependencies = ["flext-auth"]
+
+[tool.uv.exclude-dependencies.package]
+name = "flext-infra"
+
+[[tool.uv.exclude-dependencies]]
+dependencies = ["flext-auth"]
+
+[tool.uv.exclude-dependencies.package]
+name = "flext-tests"
+
 [tool.uv.exclude-newer-package]
 soupsieve = false
-
-[tool.uv.sources]

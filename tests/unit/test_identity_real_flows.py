@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_auth import FlextAuth
+from flext_auth import FlextAuth, FlextAuthSettings, u
 from tests import c, tm
 
 
@@ -19,12 +19,18 @@ class TestsFlextAuthIdentityRealFlows:
     @c.Tests.MARK.parametrize(c.ContextScope.OPERATION, ["change", "reset", "access"])
     def test_persisted_credential_and_access_state(operation: str) -> None:
         """Credentials and successful access remain visible after fresh reads."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        rounds = c.Auth.HASH_ROUNDS_MIN
+        auth = FlextAuth(
+            runtime_settings=FlextAuthSettings(
+                Auth=FlextAuthSettings.AuthSettings(hash_rounds=rounds)
+            )
+        )
         identity = auth.register_user(
             "identity-flow-user", "identity-flow@example.com", c.TEST_CREDENTIAL
         ).unwrap()
         service = auth.identity_service
         manager = service.identity_manager
+        tm.that(identity.credential_hash, has=f"${rounds:02d}$")
         replacement = c.TEST_CREDENTIAL + "_updated"
         if operation == "change":
             tm.ok(
@@ -37,7 +43,8 @@ class TestsFlextAuthIdentityRealFlows:
             tm.ok(service.reset_credential(identity.unique_id, replacement), eq=True)
         credential = c.TEST_CREDENTIAL if operation == "access" else replacement
         reloaded = tm.ok(manager.fetch_user(identity.unique_id))
-        tm.ok(reloaded.verify_credential(credential), eq=True)
+        tm.that(reloaded.credential_hash, has=f"${rounds:02d}$")
+        tm.ok(u.Auth.verify_identity_credential(reloaded, credential), eq=True)
         rejected_credential = (
             c.TEST_CREDENTIAL + "_wrong" if operation == "access" else c.TEST_CREDENTIAL
         )
@@ -136,7 +143,7 @@ class TestsFlextAuthIdentityRealFlows:
         stored = manager.update_user(
             identity.unique_id, credential_hash="invalid-bcrypt-hash"
         ).unwrap()
-        verification = stored.verify_credential(c.TEST_CREDENTIAL)
+        verification = u.Auth.verify_identity_credential(stored, c.TEST_CREDENTIAL)
         tm.fail(verification)
         tm.that(verification.exception, is_=ValueError)
         for result in (
@@ -174,4 +181,4 @@ class TestsFlextAuthIdentityRealFlows:
         tm.that(rejected.exception, is_=c.ValidationError)
         after = manager.fetch_user(registered.unique_id).unwrap()
         tm.that(after.failed_attempts, eq=before_failed_attempts)
-        tm.ok(after.verify_credential(c.TEST_CREDENTIAL), eq=True)
+        tm.ok(u.Auth.verify_identity_credential(after, c.TEST_CREDENTIAL), eq=True)

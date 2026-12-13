@@ -22,14 +22,16 @@ from typing import Annotated, Self
 from urllib.parse import urlsplit
 
 from flext_core import FlextSettings, m, t
+from pydantic_settings import SettingsConfigDict
 
+from flext_auth._constants.auth_claims import FlextAuthConstantsAuthClaims
 from flext_auth._constants.base import FlextAuthConstantsBase
 
 
 class FlextAuthSettings(FlextSettings):
     """Auth settings; all project fields under ``settings.Auth.*``."""
 
-    model_config = m.SettingsConfigDict(
+    model_config = SettingsConfigDict(
         env_prefix="FLEXT_AUTH_",
         env_nested_delimiter="__",
         extra="ignore",
@@ -172,7 +174,7 @@ class FlextAuthSettings(FlextSettings):
         hash_rounds: Annotated[
             int,
             m.Field(ge=4, le=31, description="Password hash rounds (bcrypt)"),
-        ] = 12
+        ] = FlextAuthConstantsAuthClaims.DEFAULT_HASH_ROUNDS
 
         @m.field_validator("secret_key", mode="before")
         @classmethod

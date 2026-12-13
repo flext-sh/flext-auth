@@ -42,34 +42,19 @@ class TestsFlextAuthApiCase09:
         tm.that(result.success, eq=True)
 
     def test_flext_auth_revoke_session(self) -> None:
-        """Test FlextAuth revoke_session functionality."""
-        auth = FlextAuth()
-        test_data = self._TestDataHelper.create_test_auth_data()
-        register_result = auth.register_user(
-            username=test_data["username"],
-            email=test_data["email"],
-            password=test_data["password"],
-        )
-        tm.that(register_result.success, eq=True)
-        auth_result = auth.authenticate_user(
-            test_data["username"],
-            test_data["password"],
-        )
-        tm.that(auth_result.success, eq=True)
-        identity = auth_result.value
+        """Authentication opens one active session that can be ended by id."""
+        auth, identity, _test_data = self._TestDataHelper.registered_session()
         tm.that(identity, is_=m.Auth.AuthIdentity)
         sessions_result = auth.session_service.session_manager.get_active_sessions(
             identity.unique_id,
         )
-        if sessions_result.success:
-            sessions = sessions_result.value
-            if sessions:
-                session_id = sessions[0].unique_id
-                result = auth.session_service.session_manager.end_session_by_id(
-                    session_id,
-                )
-                tm.that(result, is_=r)
-                tm.that(result.success, eq=True)
+        tm.that(sessions_result.success, eq=True)
+        tm.that(len(sessions_result.value), eq=1)
+        result = auth.session_service.session_manager.end_session_by_id(
+            sessions_result.value[0].unique_id,
+        )
+        tm.that(result, is_=r)
+        tm.that(result.success, eq=True)
 
     def test_flext_auth_comprehensive_scenario(self) -> None:
         """Test comprehensive auth module scenario — token ops succeed as expected."""

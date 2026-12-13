@@ -17,6 +17,7 @@ sourced from code and docstrings.
 - [Getting started](getting-started.md)
 - [Implementation status](implementation-status.md)
 - [Integration](integration.md)
+- [Lazy adapter pattern](lazy-adapter-pattern.md)
 - [Make commands](make-commands.md)
 - [Migration to v0.13.0](migration-to-v0.13.0.md)
 - [Onboarding](onboarding.md)

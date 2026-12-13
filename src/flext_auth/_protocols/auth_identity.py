@@ -60,30 +60,6 @@ class FlextAuthProtocolsAuthIdentity:
             """
             ...
 
-        def update_credential(self, credential: str) -> p.Result[bool]:
-            """Set credential with secure hashing.
-
-            Args:
-                credential: Plain credential to hash and store.
-
-            Returns:
-                Success once the hash is stored.
-
-            """
-            ...
-
-        def verify_credential(self, credential: str) -> p.Result[bool]:
-            """Verify credential against stored hash.
-
-            Args:
-                credential: Plain credential to check.
-
-            Returns:
-                Whether the credential matches the stored hash.
-
-            """
-            ...
-
     @runtime_checkable
     class User(Identity, Protocol):
         """Protocol for user-like objects in authentication.
@@ -177,14 +153,6 @@ class FlextAuthProtocolsAuthIdentity:
 
         def locked(self) -> bool:
             """Check if identity is locked."""
-            ...
-
-        def update_credential(self, credential: str) -> p.Result[bool]:
-            """Update credential with bcrypt hashing via domain verb."""
-            ...
-
-        def verify_credential(self, credential: str) -> p.Result[bool]:
-            """Verify a credential against stored hash using bcrypt."""
             ...
 
         def with_successful_access(self) -> Self:
