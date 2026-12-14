@@ -31,7 +31,26 @@ if TYPE_CHECKING:
     from flext_auth.providers.saml import FlextAuthSamlProvider
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextAuthApiKeyProvider": ".apikey",
+    "FlextAuthBasicProvider": ".basic",
+    "FlextAuthCertificateProvider": ".certificate",
+    "FlextAuthJwtProvider": ".jwt",
+    "FlextAuthJwtTokenValidator": ".jwt_token_validator",
+    "FlextAuthKerberosProvider": ".kerberos",
+    "FlextAuthKerberosSupport": ".kerberos_support",
+    "FlextAuthKeycloakProvider": ".keycloak",
+    "FlextAuthLdapProvider": ".ldap",
+    "FlextAuthOAuth2Config": ".oauth2_config",
+    "FlextAuthOAuth2Introspection": ".oauth2_introspection",
+    "FlextAuthOAuth2Provider": ".oauth2",
+    "FlextAuthOAuth2Tokens": ".oauth2_tokens",
+    "FlextAuthOidcProvider": ".oidc",
+    "FlextAuthProvider": ".mixin",
+    "FlextAuthRfcProvider": ".rfc",
+    "FlextAuthSamlProvider": ".saml",
+}
+__all__ = (
     "FlextAuthApiKeyProvider",
     "FlextAuthBasicProvider",
     "FlextAuthCertificateProvider",
@@ -51,27 +70,4 @@ __all__: tuple[str, ...] = (
     "FlextAuthSamlProvider",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextAuthApiKeyProvider": ".apikey",
-        "FlextAuthBasicProvider": ".basic",
-        "FlextAuthCertificateProvider": ".certificate",
-        "FlextAuthJwtProvider": ".jwt",
-        "FlextAuthJwtTokenValidator": ".jwt_token_validator",
-        "FlextAuthKerberosProvider": ".kerberos",
-        "FlextAuthKerberosSupport": ".kerberos_support",
-        "FlextAuthKeycloakProvider": ".keycloak",
-        "FlextAuthLdapProvider": ".ldap",
-        "FlextAuthOAuth2Config": ".oauth2_config",
-        "FlextAuthOAuth2Introspection": ".oauth2_introspection",
-        "FlextAuthOAuth2Provider": ".oauth2",
-        "FlextAuthOAuth2Tokens": ".oauth2_tokens",
-        "FlextAuthOidcProvider": ".oidc",
-        "FlextAuthProvider": ".mixin",
-        "FlextAuthRfcProvider": ".rfc",
-        "FlextAuthSamlProvider": ".saml",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

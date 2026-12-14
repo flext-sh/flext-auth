@@ -24,7 +24,15 @@ if TYPE_CHECKING:
     from flext_auth._utilities._managers.user_write import FlextAuthUserManagerWrite
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextAuthRateLimiterManagers": ".rate_limiter",
+    "FlextAuthSessionManagers": ".auth_managers_session",
+    "FlextAuthUserManagerCreate": ".user_create",
+    "FlextAuthUserManagerRead": ".user_read",
+    "FlextAuthUserManagerWrite": ".user_write",
+    "FlextAuthUserManagers": ".user",
+}
+__all__ = (
     "FlextAuthRateLimiterManagers",
     "FlextAuthSessionManagers",
     "FlextAuthUserManagerCreate",
@@ -33,21 +41,4 @@ __all__: tuple[str, ...] = (
     "FlextAuthUserManagers",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextAuthRateLimiterManagers": ".rate_limiter",
-        "FlextAuthSessionManagers": ".auth_managers_session",
-        "FlextAuthUserManagerCreate": ".user_create",
-        "FlextAuthUserManagerRead": ".user_read",
-        "FlextAuthUserManagerWrite": ".user_write",
-        "FlextAuthUserManagers": ".user",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextAuthRateLimiterManagers",
-        "FlextAuthSessionManagers",
-        "FlextAuthUserManagers",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)
