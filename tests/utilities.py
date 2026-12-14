@@ -71,7 +71,7 @@ class TestsFlextAuthUtilities(flext_auth_u):
             """
             env = flext_auth_u.Cli.process_env()
             issuer = env[c.Tests.KEYCLOAK_ISSUER_VAR].rstrip("/")
-            with flext_auth_u.Api.HttpxClient(timeout=30) as client:
+            with flext_auth_u.Api.transport().nodes.Client(timeout=30) as client:
                 response = client.post(
                     f"{issuer}{c.Tests.KEYCLOAK_GRANT_ENDPOINT_PATH}",
                     data={

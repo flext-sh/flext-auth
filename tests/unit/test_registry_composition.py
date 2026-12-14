@@ -6,11 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import flext_infra
 from flext_core import FlextRegistry
 
 from flext_auth import FlextAuthRegistry
-from tests import c, m, p, r, tm, u
-from tests.fixtures.auth import TestsFlextAuthFixtures
+from tests import c, m, p, r, tm
+from tests.fixtures import TestsFlextAuthFixtures
 
 
 class TestsFlextAuthRegistryComposition:
@@ -82,17 +83,17 @@ class TestsFlextAuthRegistryComposition:
     @staticmethod
     def test_required_registry_port_is_validated_and_excluded() -> None:
         """Standalone domain services cannot create or hide their own registry."""
-        with u.Tests.raises(c.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
             FlextAuthRegistry.model_validate({})
-        with u.Tests.raises(c.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
             FlextAuthRegistry.model_validate({"registry": "invalid"})
         registry = FlextRegistry.create()
-        with u.Tests.raises(c.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
             FlextAuthRegistry.model_validate({
                 "registry": registry,
                 "runtime_settings": "invalid",
             })
-        with u.Tests.raises(c.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
             FlextAuthRegistry.model_validate({
                 "registry": registry,
                 "unexpected": True,

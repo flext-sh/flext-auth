@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-import jwt
 from flext_api import r, u
 
+import flext_auth
 from flext_auth import c, m, p, t
 
 
@@ -50,7 +50,7 @@ class FlextAuthUtilitiesAuthSession:
             if not provider_config.secret_key:
                 return r[t.Auth.TokensClaimMap].fail("JWT secret_key not configured")
             algorithm = provider_config.algorithm or c.Auth.JWT_DEFAULT_ALGORITHM
-            payload = jwt.decode(
+            payload = flext_auth.FlextAuthTokenSigning.nodes.decode(
                 token,
                 provider_config.secret_key,
                 algorithms=[algorithm],
@@ -59,7 +59,7 @@ class FlextAuthUtilitiesAuthSession:
             )
             typed_payload = u.json_dict_adapter().validate_python(payload)
             return r[t.Auth.TokensClaimMap].ok(typed_payload)
-        except jwt.InvalidTokenError as exc:
+        except flext_auth.FlextAuthTokenSigning.nodes.InvalidTokenError as exc:
             return r[t.Auth.TokensClaimMap].fail(f"Invalid token: {exc}", exception=exc)
         except c.ValidationError as exc:
             return r[t.Auth.TokensClaimMap].fail_op(
@@ -87,7 +87,7 @@ class FlextAuthUtilitiesAuthSession:
 
         """
         try:
-            encoded = jwt.encode(
+            encoded = flext_auth.FlextAuthTokenSigning.nodes.encode(
                 u.json_dict_adapter().validate_python(payload),
                 secret,
                 algorithm=algorithm,

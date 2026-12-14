@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+import flext_infra
+
 from flext_auth import FlextAuth, FlextAuthSettings
 from tests import c, p, tm
 
@@ -20,7 +22,9 @@ from tests import c, p, tm
 class TestsFlextAuthApi:
     """Public-contract behavior of the FlextAuth API facade."""
 
-    pytestmark = c.Tests.MARK.usefixtures("reset_auth_singleton")
+    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
+        "reset_auth_singleton"
+    )
 
     @staticmethod
     def test_quick_start_exposes_public_service_properties() -> None:
@@ -89,7 +93,7 @@ class TestsFlextAuthApi:
         tm.that(result.value.contact, eq="mixed@example.com")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("roles", "role"),
         [(None, c.ContextScope.USER), (["admin"], None), (None, None)],
     )
@@ -176,7 +180,7 @@ class TestsFlextAuthApi:
         tm.that(result.error, truth=True)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "credentials",
         [
             {

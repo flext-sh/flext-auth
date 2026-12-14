@@ -6,10 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import jwt
 from flext_api import r, u
 
-from flext_auth import c, config, m, p, t
+import flext_auth
+from flext_auth import c, m, p, t
 
 
 class FlextAuthUtilitiesAuthScopes:
@@ -39,12 +39,12 @@ class FlextAuthUtilitiesAuthScopes:
             issuer: Normalized realm issuer URL.
 
         Returns:
-            The realm signing-key source at ``config.Auth.keycloak.jwks_path``.
+            Realm signing keys at ``flext_auth.config.Auth.keycloak.jwks_path``.
 
         """
-        limits = config.Auth.keycloak.signing_keys
-        return jwt.PyJWKClient(
-            f"{issuer}{config.Auth.keycloak.jwks_path}",
+        limits = flext_auth.config.Auth.keycloak.signing_keys
+        return flext_auth.FlextAuthTokenSigning.nodes.PyJWKClient(
+            f"{issuer}{flext_auth.config.Auth.keycloak.jwks_path}",
             lifespan=limits.lifespan_seconds,
             timeout=limits.timeout_seconds,
             cooldown_duration=limits.cooldown_seconds,
@@ -75,20 +75,20 @@ class FlextAuthUtilitiesAuthScopes:
             invalid token, or a token that is not an access token.
 
         """
-        policy = config.Auth.keycloak
+        policy = flext_auth.config.Auth.keycloak
         try:
             signing_key = signing_keys.get_signing_key_from_jwt(token)
-        except jwt.PyJWKClientConnectionError as exc:
+        except flext_auth.FlextAuthTokenSigning.nodes.PyJWKClientConnectionError as exc:
             return r[t.Auth.TokensClaimMap].fail(
                 f"{c.Auth.KEYCLOAK_SIGNING_KEYS_UNAVAILABLE}: {exc}", exception=exc
             )
-        except jwt.PyJWTError as exc:
+        except flext_auth.FlextAuthTokenSigning.nodes.PyJWTError as exc:
             return r[t.Auth.TokensClaimMap].fail(
                 f"{c.Auth.KEYCLOAK_REJECTED_CREDENTIAL}: {exc}", exception=exc
             )
         try:
             claims = u.json_dict_adapter().validate_python(
-                jwt.decode(
+                flext_auth.FlextAuthTokenSigning.nodes.decode(
                     token,
                     signing_key,
                     algorithms=list(policy.algorithms),
@@ -98,7 +98,7 @@ class FlextAuthUtilitiesAuthScopes:
                     options={"require": ["exp", "iss", "aud"]},
                 )
             )
-        except jwt.PyJWTError as exc:
+        except flext_auth.FlextAuthTokenSigning.nodes.PyJWTError as exc:
             return r[t.Auth.TokensClaimMap].fail(
                 f"{c.Auth.KEYCLOAK_REJECTED_CREDENTIAL}: {exc}", exception=exc
             )
@@ -112,7 +112,7 @@ class FlextAuthUtilitiesAuthScopes:
     def keycloak_scopes(claims: t.Auth.TokensClaimMap) -> p.Result[frozenset[str]]:
         """Derive canonical scopes from exact Keycloak group paths and realm roles.
 
-        A rule of ``config.Auth.keycloak.scope_rules`` grants its scope when one
+        A ``flext_auth.config.Auth.keycloak.scope_rules`` rule grants its scope when one
         of its group paths or realm roles is held exactly.
 
         Args:
@@ -132,7 +132,7 @@ class FlextAuthUtilitiesAuthScopes:
         return r[frozenset[str]].ok(
             frozenset(
                 rule.scope
-                for rule in config.Auth.keycloak.scope_rules
+                for rule in flext_auth.config.Auth.keycloak.scope_rules
                 if not groups.isdisjoint(rule.groups)
                 or not roles.isdisjoint(rule.roles)
             )
@@ -154,7 +154,7 @@ class FlextAuthUtilitiesAuthScopes:
             The granted scopes, or a failure naming the missing scope.
 
         """
-        policy = config.Auth.keycloak
+        policy = flext_auth.config.Auth.keycloak
         required = required_scope or policy.default_required_scope
         if granted.isdisjoint({required, policy.superuser_scope}):
             return r[frozenset[str]].fail(

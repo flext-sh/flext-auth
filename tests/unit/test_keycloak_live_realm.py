@@ -11,15 +11,17 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import flext_infra
+
 from tests import FlextAuth, c, config, p, tm, u
 
 pytestmark = [
-    c.Tests.MARK.integration,
-    c.Tests.MARK.connectivity(
+    flext_infra.FlextInfraTestRunner.nodes.mark.integration,
+    flext_infra.FlextInfraTestRunner.nodes.mark.connectivity(
         required_vars=c.Tests.KEYCLOAK_REQUIRED_VARS,
         url_var=c.Tests.KEYCLOAK_ISSUER_VAR,
     ),
-    c.Tests.MARK.usefixtures("reset_auth_singleton"),
+    flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("reset_auth_singleton"),
 ]
 
 

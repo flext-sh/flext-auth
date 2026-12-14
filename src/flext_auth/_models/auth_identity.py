@@ -10,7 +10,8 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Self, cast
 
-from flext_api import m, u
+import flext_api
+from flext_api import m
 
 from flext_auth import c, t
 
@@ -99,7 +100,7 @@ class FlextAuthModelsAuthIdentity:
             identity_candidates = tuple(
                 value
                 for value in (payload.get(key) for key in c.Auth.TOKEN_IDENTITY_KEYS)
-                if u.string_non_empty(value)
+                if flext_api.u.string_non_empty(value)
             )
             identity_id = identity_candidates[0] if identity_candidates else ""
             if not identity_id:
@@ -107,20 +108,20 @@ class FlextAuthModelsAuthIdentity:
             name_candidates = tuple(
                 value
                 for value in (payload.get(key) for key in c.Auth.TOKEN_NAME_KEYS)
-                if u.string_non_empty(value)
+                if flext_api.u.string_non_empty(value)
             )
             name = name_candidates[0] if name_candidates else identity_id
             contact_candidates = tuple(
                 value
                 for value in (payload.get(key) for key in c.Auth.TOKEN_CONTACT_KEYS)
-                if u.string_non_empty(value)
+                if flext_api.u.string_non_empty(value)
             )
             contact = contact_candidates[0] if contact_candidates else ""
             if not contact:
                 domain_value = payload.get(c.Auth.KEY_CONTACT_DOMAIN)
                 domain = (
                     domain_value
-                    if u.string_non_empty(domain_value)
+                    if flext_api.u.string_non_empty(domain_value)
                     else c.Auth.DEFAULT_OAUTH_CONTACT_DOMAIN
                 )
                 contact = f"{identity_id}@{domain}"
@@ -129,7 +130,8 @@ class FlextAuthModelsAuthIdentity:
                 scope_value = payload.get(c.Auth.KEY_SCOPE)
                 scope_text = (
                     scope_value
-                    if isinstance(scope_value, str) and u.string_non_empty(scope_value)
+                    if isinstance(scope_value, str)
+                    and flext_api.u.string_non_empty(scope_value)
                     else ""
                 )
                 roles_value = (
@@ -163,7 +165,7 @@ class FlextAuthModelsAuthIdentity:
             """
             if self.locked_until == datetime.min.replace(tzinfo=UTC):
                 return False
-            current_time: datetime = u.now()
+            current_time: datetime = flext_api.u.now()
             return current_time < self.locked_until
 
         def with_successful_access(self) -> Self:
@@ -173,7 +175,7 @@ class FlextAuthModelsAuthIdentity:
                 This entity, for fluent chaining.
 
             """
-            self.last_access = u.now()
+            self.last_access = flext_api.u.now()
             self.failed_attempts = 0
             self.locked_until = datetime.min.replace(tzinfo=UTC)
             return self

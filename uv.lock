@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.13.*"
 resolution-markers = [
     "sys_platform == 'linux'",
@@ -443,14 +443,13 @@ wheels = [
 [[package]]
 name = "flext-api"
 version = "0.12.0"
-source = { git = "https://github.com/flext-sh/flext-api.git?rev=0.12.0-dev#ec8a1e23376fce7cc6db18140775a964ac6883c7" }
+source = { git = "https://github.com/flext-sh/flext-api.git?rev=0.12.0-dev#c29eb0f9dc179d003f67c644849173ac5bb2093d" }
 dependencies = [
     { name = "flext-cli" },
     { name = "flext-core" },
     { name = "flext-web" },
     { name = "httpx" },
     { name = "msgpack" },
-    { name = "pydantic-settings" },
 ]
 
 [[package]]
@@ -643,8 +642,8 @@ dependencies = [
 
 [[package]]
 name = "flext-infra"
-version = "0.12.3"
-source = { git = "https://github.com/flext-sh/flext-infra.git?rev=0.12.0-dev#5a1319d7f6461cb01a93bd54df1a2a86a44833a9" }
+version = "0.12.5"
+source = { git = "https://github.com/flext-sh/flext-infra.git?rev=0.12.0-dev#ba988fe84fc84b8a12ea7c7e2eb7c8f119f4e172" }
 dependencies = [
     { name = "defusedxml" },
     { name = "flext-cli" },

@@ -57,7 +57,7 @@ cd flext-auth
 make setup
 
 # Verify installation
-python -c "from flext_auth import FlextAuth; print('flext-auth ready')"
+ai-hub run -- python -c "from flext_auth import FlextAuth; print('flext-auth ready')"
 ```
 
 ---
@@ -365,13 +365,13 @@ def test_authentication_workflow() -> None:
 
 ```bash
 # Run tests
-make test
+ai-hub run -- make test
 
 # Code quality checks
-make check
+ai-hub run -- make check
 
 # Complete validation
-make check
+ai-hub run -- make check
 ```
 
 ### Documentation

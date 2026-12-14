@@ -314,10 +314,10 @@ def reset_global_state() -> None:
 make setup
 
 # Run tests with proper environment
-make test
+ai-hub run -- make test
 
 # Run with coverage
-make test
+ai-hub run -- make test
 ```
 
 ---
@@ -420,7 +420,7 @@ def cleanup_expired_sessions() -> None:
 
 ```bash
 # Run type checking
-make check
+ai-hub run -- make check
 
 # Common errors:
 # - Missing type annotations
@@ -478,10 +478,10 @@ user = m.Auth.AuthIdentity(name=c.ContextScope.USER, contact="user@example.com")
 
 ```bash
 # Check for security issues
-make check
+ai-hub run -- make check
 
 # Verify secure configuration
-python -c "
+ai-hub run -- python -c "
 from flext_auth import FlextAuthSettings
 from flext_cli import u
 

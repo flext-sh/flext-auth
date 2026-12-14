@@ -6,6 +6,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import flext_infra
+
 from flext_auth import FlextAuth, FlextAuthSettings, u
 from tests import c, tm
 
@@ -13,10 +15,14 @@ from tests import c, tm
 class TestsFlextAuthIdentityRealFlows:
     """Credential mutations and access state survive a fresh public read."""
 
-    pytestmark = c.Tests.MARK.usefixtures("reset_auth_singleton")
+    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
+        "reset_auth_singleton"
+    )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(c.ContextScope.OPERATION, ["change", "reset", "access"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        c.ContextScope.OPERATION, ["change", "reset", "access"]
+    )
     def test_persisted_credential_and_access_state(operation: str) -> None:
         """Credentials and successful access remain visible after fresh reads."""
         rounds = c.Auth.HASH_ROUNDS_MIN
@@ -73,7 +79,7 @@ class TestsFlextAuthIdentityRealFlows:
         tm.that(tm.ok(manager.fetch_user(identity.unique_id)).failed_attempts, eq=1)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         (c.ContextScope.OPERATION, "failure"),
         [
             ("change", "incorrect"),

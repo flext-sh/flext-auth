@@ -17,19 +17,15 @@ if TYPE_CHECKING:
     from flext_auth.providers._mixins.validation import FlextAuthProviderValidation
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextAuthProviderCodec": ".codec",
+    "FlextAuthProviderToken": ".tokens",
+    "FlextAuthProviderValidation": ".validation",
+}
+__all__ = (
     "FlextAuthProviderCodec",
     "FlextAuthProviderToken",
     "FlextAuthProviderValidation",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextAuthProviderCodec": ".codec",
-        "FlextAuthProviderToken": ".tokens",
-        "FlextAuthProviderValidation": ".validation",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)
