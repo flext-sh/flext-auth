@@ -65,7 +65,7 @@ cd flext-auth
 make setup
 
 # Verify setup
-python -c "from flext_auth import FlextAuth; u.Cli.print('Development setup complete')"
+ai-hub run -- python -c "from flext_auth import FlextAuth; u.Cli.print('Development setup complete')"
 ```
 
 ---
@@ -76,15 +76,15 @@ python -c "from flext_auth import FlextAuth; u.Cli.print('Development setup comp
 
 ```bash
 # Canonical workspace lifecycle gates
-make check
-make tests
+ai-hub run -- make check
+ai-hub run -- make tests
 ```
 
 ### Testing Commands
 
 ```bash
 # Incremental test selection (Testmon)
-make tests
+ai-hub run -- make tests
 
 # Specific test suites
 pytest tests/unit/test_auth.py          # Core auth tests (28/28 passing)
@@ -245,10 +245,10 @@ pytest tests/unit/test_config_coverage.py -v
 
 ```bash
 # Create development branch
-git checkout -b feature/your-feature-name
+ai-hub run -- git checkout -b feature/your-feature-name
 
 # Ensure clean starting state
-make check
+ai-hub run -- make check
 ```
 
 ### 2. Development Process
@@ -257,18 +257,18 @@ make check
 # Make changes following FLEXT patterns
 
 # Test and check through the root dispatcher
-make tests
-make check
+ai-hub run -- make tests
+ai-hub run -- make check
 ```
 
 ### 3. Before Committing
 
 ```bash
 # Complete validation
-make check
+ai-hub run -- make check
 
 # Ensure all tests pass (or at least don't add new failures)
-make tests
+ai-hub run -- make tests
 ```
 
 ### 4. Contribution Guidelines
