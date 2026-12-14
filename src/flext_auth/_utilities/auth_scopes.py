@@ -39,7 +39,7 @@ class FlextAuthUtilitiesAuthScopes:
             issuer: Normalized realm issuer URL.
 
         Returns:
-            The realm signing-key source at ``flext_auth.config.Auth.keycloak.jwks_path``.
+            Realm signing keys at ``flext_auth.config.Auth.keycloak.jwks_path``.
 
         """
         limits = flext_auth.config.Auth.keycloak.signing_keys
@@ -112,7 +112,7 @@ class FlextAuthUtilitiesAuthScopes:
     def keycloak_scopes(claims: t.Auth.TokensClaimMap) -> p.Result[frozenset[str]]:
         """Derive canonical scopes from exact Keycloak group paths and realm roles.
 
-        A rule of ``flext_auth.config.Auth.keycloak.scope_rules`` grants its scope when one
+        A ``flext_auth.config.Auth.keycloak.scope_rules`` rule grants its scope when one
         of its group paths or realm roles is held exactly.
 
         Args:
