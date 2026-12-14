@@ -17,7 +17,26 @@ if TYPE_CHECKING:
     from flext_auth import auth, c, config, d, e, h, m, main, p, r, s, settings, t, u, x
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextAuthBasicUsageFlows": ".basic_usage_flows",
+    "FlextAuthBasicUsageWorkflow": ".basic_usage_workflow",
+    "auth": "flext_auth",
+    "c": "flext_auth",
+    "config": "flext_auth",
+    "d": "flext_auth",
+    "e": "flext_auth",
+    "h": "flext_auth",
+    "m": "flext_auth",
+    "main": "flext_auth",
+    "p": "flext_auth",
+    "r": "flext_auth",
+    "s": "flext_auth",
+    "settings": "flext_auth",
+    "t": "flext_auth",
+    "u": "flext_auth",
+    "x": "flext_auth",
+}
+__all__ = (
     "FlextAuthBasicUsageFlows",
     "FlextAuthBasicUsageWorkflow",
     "auth",
@@ -37,27 +56,4 @@ __all__: tuple[str, ...] = (
     "x",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextAuthBasicUsageFlows": ".basic_usage_flows",
-        "FlextAuthBasicUsageWorkflow": ".basic_usage_workflow",
-        "auth": "flext_auth",
-        "c": "flext_auth",
-        "config": "flext_auth",
-        "d": "flext_auth",
-        "e": "flext_auth",
-        "h": "flext_auth",
-        "m": "flext_auth",
-        "main": "flext_auth",
-        "p": "flext_auth",
-        "r": "flext_auth",
-        "s": "flext_auth",
-        "settings": "flext_auth",
-        "t": "flext_auth",
-        "u": "flext_auth",
-        "x": "flext_auth",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

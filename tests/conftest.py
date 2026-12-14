@@ -12,7 +12,7 @@ from collections.abc import Iterator
 import pytest
 
 from flext_auth import FlextAuth, FlextAuthSettings
-from tests.fixtures.auth import TestsFlextAuthFixtures
+from tests.fixtures import TestsFlextAuthFixtures
 
 auth_api = TestsFlextAuthFixtures.auth_api
 keycloak_realm = TestsFlextAuthFixtures.keycloak_realm

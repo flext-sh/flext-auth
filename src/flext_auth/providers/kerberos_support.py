@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import ClassVar
 
-from flext_auth import m, p, r, settings, t, u
+import flext_auth
+from flext_auth import m, p, r, t, u
 
 
 class FlextAuthKerberosSupport:
@@ -26,7 +27,7 @@ class FlextAuthKerberosSupport:
             The resulting ``p.Result[bool]``.
 
         """
-        kerberos = settings.Auth.Kerberos
+        kerberos = flext_auth.settings.Auth.Kerberos
         missing = [
             field for field in self._KERBEROS_REQUIRED if not getattr(kerberos, field)
         ]
