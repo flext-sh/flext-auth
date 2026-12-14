@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-import jwt
 from flext_api import t
+
+import flext_auth
 
 
 class FlextAuthTypesBase:
@@ -22,7 +23,7 @@ class FlextAuthTypesBase:
 
     type DateTimeValue = datetime
     type TokensClaimMap = t.MutableJsonMapping
-    type SigningKeySource = jwt.PyJWKClient
+    type SigningKeySource = flext_auth.FlextAuthTokenSigning.nodes.PyJWKClient
 
 
 __all__: list[str] = ["FlextAuthTypesBase"]

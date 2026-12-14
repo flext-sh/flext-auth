@@ -34,11 +34,49 @@ if TYPE_CHECKING:
     from flext_auth.models import FlextAuthModels, m
     from flext_auth.protocols import FlextAuthProtocols, p
     from flext_auth.registry import FlextAuthRegistry
+    from flext_auth.token_signing import FlextAuthTokenSigning
     from flext_auth.typings import FlextAuthTypes, t
     from flext_auth.utilities import FlextAuthUtilities, u
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextAuth": ".api",
+    "FlextAuthConfig": "._config",
+    "FlextAuthConstants": ".constants",
+    "FlextAuthModels": ".models",
+    "FlextAuthProtocols": ".protocols",
+    "FlextAuthRegistry": ".registry",
+    "FlextAuthServiceBase": ".base",
+    "FlextAuthSettings": "._settings",
+    "FlextAuthTokenSigning": ".token_signing",
+    "FlextAuthTypes": ".typings",
+    "FlextAuthUtilities": ".utilities",
+    "FlextAuthVersion": ".__version__",
+    "__author__": ".__version__",
+    "__author_email__": ".__version__",
+    "__description__": ".__version__",
+    "__license__": ".__version__",
+    "__title__": ".__version__",
+    "__url__": ".__version__",
+    "__version__": ".__version__",
+    "__version_info__": ".__version__",
+    "auth": ".api",
+    "c": ".constants",
+    "config": "._config",
+    "d": "flext_api",
+    "e": "flext_api",
+    "h": "flext_api",
+    "m": ".models",
+    "main": ".cli",
+    "p": ".protocols",
+    "r": "flext_api",
+    "s": ".base",
+    "settings": "._settings",
+    "t": ".typings",
+    "u": ".utilities",
+    "x": "flext_api",
+}
+__all__ = (
     "FlextAuth",
     "FlextAuthConfig",
     "FlextAuthConstants",
@@ -47,6 +85,7 @@ __all__: tuple[str, ...] = (
     "FlextAuthRegistry",
     "FlextAuthServiceBase",
     "FlextAuthSettings",
+    "FlextAuthTokenSigning",
     "FlextAuthTypes",
     "FlextAuthUtilities",
     "FlextAuthVersion",
@@ -75,46 +114,4 @@ __all__: tuple[str, ...] = (
     "x",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextAuth": ".api",
-        "FlextAuthConfig": "._config",
-        "FlextAuthConstants": ".constants",
-        "FlextAuthModels": ".models",
-        "FlextAuthProtocols": ".protocols",
-        "FlextAuthRegistry": ".registry",
-        "FlextAuthServiceBase": ".base",
-        "FlextAuthSettings": "._settings",
-        "FlextAuthTypes": ".typings",
-        "FlextAuthUtilities": ".utilities",
-        "FlextAuthVersion": ".__version__",
-        "__author__": ".__version__",
-        "__author_email__": ".__version__",
-        "__description__": ".__version__",
-        "__license__": ".__version__",
-        "__title__": ".__version__",
-        "__url__": ".__version__",
-        "__version_info__": ".__version__",
-        "auth": ".api",
-        "c": ".constants",
-        "config": "._config",
-        "d": "flext_api",
-        "e": "flext_api",
-        "h": "flext_api",
-        "m": ".models",
-        "main": ".cli",
-        "p": ".protocols",
-        "r": "flext_api",
-        "s": ".base",
-        "settings": "._settings",
-        "t": ".typings",
-        "u": ".utilities",
-        "x": "flext_api",
-    },
-    public_exports=__all__,
-)
-
-if not TYPE_CHECKING:
-    from flext_auth.__version__ import __version__
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

@@ -9,7 +9,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from flext_api import m, u
+import flext_api
+from flext_api import m
 
 from flext_auth import c
 
@@ -43,7 +44,7 @@ class FlextAuthModelsAuthSession:
         @property
         def expired(self) -> bool:
             """Whether token is expired."""
-            return u.now() > self.expires_at
+            return flext_api.u.now() > self.expires_at
 
 
 __all__: list[str] = ["FlextAuthModelsAuthSession"]

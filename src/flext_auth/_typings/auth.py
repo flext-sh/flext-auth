@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import MutableMapping, MutableSequence, Sequence
 from typing import Annotated
 
-from flext_api import m as api_models, t
+import flext_api
+from flext_api import t
 
 from flext_auth import c
 from flext_auth._typings import FlextAuthTypesBase
@@ -21,7 +22,7 @@ class FlextAuthTypesAuth:
     type TokenRequestType = c.Auth.TokenTypes | str
     type ProvidersKey = Annotated[
         str,
-        api_models.Field(
+        flext_api.m.Field(
             min_length=1,
             max_length=c.Auth.VALIDATION_SHORT_NAME_MAX,
             pattern=c.PATTERN_IDENTIFIER_LOWERCASE,

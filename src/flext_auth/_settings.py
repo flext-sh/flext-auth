@@ -18,14 +18,14 @@ from __future__ import annotations
 
 import ipaddress
 import secrets
-from typing import Annotated, Self
+from typing import TYPE_CHECKING, Annotated, Self
 from urllib.parse import urlsplit
 
 from flext_core import FlextSettings, m, t
 from pydantic_settings import SettingsConfigDict
 
-from flext_auth._constants.auth_claims import FlextAuthConstantsAuthClaims
-from flext_auth._constants.base import FlextAuthConstantsBase
+from flext_auth import _constants
+from flext_auth._constants import FlextAuthConstantsAuthClaims
 
 
 class FlextAuthSettings(FlextSettings):
@@ -143,7 +143,7 @@ class FlextAuthSettings(FlextSettings):
 
         secret_key: str = m.Field(
             default_factory=lambda: secrets.token_urlsafe(
-                FlextAuthConstantsBase.SECRET_MIN_LENGTH,
+                _constants.FlextAuthConstantsBase.SECRET_MIN_LENGTH,
             ),
             description="JWT signing secret (env-provided; auto-generated).",
         )
@@ -191,7 +191,10 @@ class FlextAuthSettings(FlextSettings):
             plain = (
                 value.get_secret_value() if isinstance(value, t.SecretStr) else value
             )
-            if plain and len(plain) < FlextAuthConstantsBase.SECRET_MIN_LENGTH:
+            if (
+                plain
+                and len(plain) < (_constants.FlextAuthConstantsBase).SECRET_MIN_LENGTH
+            ):
                 msg = "secret_key must be at least 32 characters when provided"
                 raise ValueError(msg)
             return plain
@@ -218,7 +221,23 @@ class FlextAuthSettings(FlextSettings):
     )
 
 
-settings: FlextAuthSettings = FlextAuthSettings.fetch_global()
-"""Pre-instantiated project settings singleton — ``from flext_auth import settings``."""
+if TYPE_CHECKING:
+    settings: FlextAuthSettings
+
+
+def __getattr__(name: str) -> FlextAuthSettings:
+    """Resolve the settings singleton only when it is read.
+
+    Returns:
+        The validated process-wide singleton.
+
+    Raises:
+        AttributeError: For any other name.
+
+    """
+    if name == "settings":
+        return FlextAuthSettings.fetch_global()
+    raise AttributeError(name)
+
 
 __all__: list[str] = ["FlextAuthSettings", "settings"]

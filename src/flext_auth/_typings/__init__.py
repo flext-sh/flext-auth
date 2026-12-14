@@ -16,15 +16,10 @@ if TYPE_CHECKING:
     from flext_auth._typings.base import FlextAuthTypesBase
 
 
-__all__: tuple[str, ...] = ("FlextAuthTypesAuth", "FlextAuthTypesBase")
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextAuthTypesAuth": ".auth",
+    "FlextAuthTypesBase": ".base",
+}
+__all__ = ("FlextAuthTypesAuth", "FlextAuthTypesBase")
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextAuthTypesAuth": ".auth", "FlextAuthTypesBase": ".base"},
-    public_exports=__all__,
-    deferred_members=(
-        "FlextAuthTypesAuth",
-        "FlextAuthTypesBase",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)
