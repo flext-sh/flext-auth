@@ -314,10 +314,10 @@ def reset_global_state() -> None:
 make setup
 
 # Run tests with proper environment
-ai-hub run -- make test
+ai-hub run -- make tests
 
 # Run with coverage
-ai-hub run -- make test
+ai-hub run -- make tests
 ```
 
 ---

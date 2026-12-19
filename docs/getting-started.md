@@ -365,7 +365,7 @@ def test_authentication_workflow() -> None:
 
 ```bash
 # Run tests
-ai-hub run -- make test
+ai-hub run -- make tests
 
 # Code quality checks
 ai-hub run -- make check
