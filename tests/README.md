@@ -31,7 +31,7 @@ Run the suite only from the workspace root through the canonical Testmon-backed
 dispatcher:
 
 ```bash
-make test
+make tests
 ```
 
 The same command owns impacted and explicitly requested complete execution; do not
