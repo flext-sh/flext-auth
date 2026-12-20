@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from flext_core import FlextConfig, FlextSettings
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter, field_validator
@@ -369,8 +369,8 @@ class FlextAuthConfig(FlextSettings, FlextConfig, strict=True):
         )
 
 
-if TYPE_CHECKING:
-    config: FlextAuthConfig
+config: FlextAuthConfig
+"""The process-wide frozen config singleton; resolved on first read."""
 
 
 def __getattr__(name: str) -> FlextAuthConfig:

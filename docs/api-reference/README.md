@@ -27,8 +27,8 @@ This section is generated from public exports and real docstrings.
 
 ## Surface Summary
 
-- Primary facades: `FlextAuth`, `FlextAuthConfig`, `FlextAuthConstants`,
-  `FlextAuthModels`, `FlextAuthProtocols`, `FlextAuthRegistry` (+5 more)
-- Generated module pages: `9`
+- Primary facades: `FlextAuthVersion`, `FlextAuthConfig`, `FlextAuthSettings`,
+  `FlextAuth`, `FlextAuthServiceBase`, `FlextAuthConstants` (+6 more)
+- Generated module pages: `10`
 
 Back to [project docs](../index.md).

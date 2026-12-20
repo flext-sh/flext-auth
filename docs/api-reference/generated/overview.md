@@ -20,15 +20,15 @@
 - Project class: `domain`
 - Keywords: `authentication`, `authorization`, `enterprise`, `flext`, `jwt`, `security`,
   `typed`
-- Main facades: `FlextAuth`, `FlextAuthConfig`, `FlextAuthConstants`, `FlextAuthModels`,
-  `FlextAuthProtocols`, `FlextAuthRegistry`, `FlextAuthServiceBase`, `FlextAuthSettings`
-  (+3 more)
-- Alias exports: `c`, `d`, `e`, `h`, `m`, `p`, `r`, `s`, `t`, `u`, `x`
-- Public symbol exports: `FlextAuth`, `FlextAuthConfig`, `FlextAuthConstants`,
-  `FlextAuthModels`, `FlextAuthProtocols`, `FlextAuthRegistry`, `FlextAuthServiceBase`,
-  `FlextAuthSettings`, `FlextAuthTypes`, `FlextAuthUtilities` (+5 more)
+- Main facades: `FlextAuthVersion`, `FlextAuthConfig`, `FlextAuthSettings`, `FlextAuth`,
+  `FlextAuthServiceBase`, `FlextAuthConstants`, `FlextAuthModels`, `FlextAuthProtocols`
+  (+4 more)
+- Alias exports: `s`, `c`, `m`, `p`, `t`, `u`, `d`, `e`, `h`, `r`, `x`
+- Public symbol exports: `FlextAuthVersion`, `FlextAuthConfig`, `config`,
+  `FlextAuthSettings`, `settings`, `FlextAuth`, `auth`, `FlextAuthServiceBase`, `main`,
+  `FlextAuthConstants` (+6 more)
 - Exported module shortcuts: *none*
-- Generated module pages: `9`
+- Generated module pages: `10`
 
 ## Next Pages
 
