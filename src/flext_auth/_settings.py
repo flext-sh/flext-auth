@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import ipaddress
 import secrets
-from typing import TYPE_CHECKING, Annotated, Self
+from typing import Annotated, Self
 from urllib.parse import urlsplit
 
 from flext_core import FlextSettings, m, t
@@ -221,8 +221,8 @@ class FlextAuthSettings(FlextSettings):
     )
 
 
-if TYPE_CHECKING:
-    settings: FlextAuthSettings
+settings: FlextAuthSettings
+"""The process-wide validated settings singleton; resolved on first read."""
 
 
 def __getattr__(name: str) -> FlextAuthSettings:

@@ -433,7 +433,7 @@ u.Cli.info(f"Registration result: {result}")
 
 This development guide reflects the current implementation state as of April 14, 2026.
 For additional FLEXT patterns, see
-[flext-core documentation](https://github.com/flext-sh/flext/tree/0.12.0-dev/flext-core/docs/development.md).
+[flext-core documentation](https://github.com/flext-sh/flext/tree/0.12.0-dev/flext-core/docs/development).
 
 ```text
 
