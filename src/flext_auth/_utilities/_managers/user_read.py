@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from collections.abc import MutableMapping
 
-from flext_api import e, r
-
-from flext_auth import m, p, t
+from flext_auth import e, m, p, r, t
 
 
 class FlextAuthUserManagerRead:

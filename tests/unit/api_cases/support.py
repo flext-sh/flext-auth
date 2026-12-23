@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Final
 
-from flext_auth import FlextAuth
-from tests import c, p, t, tm
+from tests import FlextAuth, c, p, t, tm
 
 
 class TestsFlextAuthApiTestDataHelper:
@@ -84,3 +83,8 @@ class TestsFlextAuthApiTestDataHelper:
             "session_id": "session_123",
             "expires_at": "2025-12-31T23:59:59Z",
         }
+
+
+__all__: list[str] = [
+    "TestsFlextAuthApiTestDataHelper",
+]

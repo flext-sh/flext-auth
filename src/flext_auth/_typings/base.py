@@ -7,10 +7,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from flext_api import t
 
-import flext_auth
+if TYPE_CHECKING:
+    from flext_auth import FlextAuthTokenSigning
 
 
 class FlextAuthTypesBase:
@@ -23,7 +25,7 @@ class FlextAuthTypesBase:
 
     type DateTimeValue = datetime
     type TokensClaimMap = t.MutableJsonMapping
-    type SigningKeySource = flext_auth.FlextAuthTokenSigning.nodes.PyJWKClient
+    type SigningKeySource = FlextAuthTokenSigning.nodes.PyJWKClient
 
 
 __all__: list[str] = ["FlextAuthTypesBase"]

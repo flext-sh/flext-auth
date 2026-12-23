@@ -6,9 +6,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_auth import FlextAuth, FlextAuthSettings
-from tests import m, tm
-from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
+from tests import FlextAuth, FlextAuthSettings, m, tm
+from tests.unit.api_cases import TestsFlextAuthApiTestDataHelper
 
 
 class TestsFlextAuthApiCase02:

@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import time
 
-from flext_auth import FlextAuth
-from tests import c, m, r, tm
-from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
+from tests import FlextAuth, c, m, r, tm
+from tests.unit.api_cases import TestsFlextAuthApiTestDataHelper
 
 
 class TestsFlextAuthApiCase10:

@@ -9,18 +9,15 @@ from __future__ import annotations
 import io
 from datetime import UTC, datetime
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 
-from flext_auth import FlextAuth, FlextAuthSettings
-from tests import c, m, p, tm, u
+from tests import FlextAuth, FlextAuthSettings, c, m, p, tm, u
 
 
 class TestsFlextAuthSessionRealFlows:
     """Token flow tests using only FlextAuth public API."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "reset_auth_singleton"
-    )
+    pytestmark = FlextInfraTestRunner.nodes.mark.usefixtures("reset_auth_singleton")
 
     @staticmethod
     def test_settings_and_bootstrap_use_existing_runtime_contracts() -> None:

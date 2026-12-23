@@ -10,7 +10,9 @@ from collections.abc import MutableMapping
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from flext_api import r, u
+from flext_api import u
+
+from flext_auth import r
 
 if TYPE_CHECKING:
     from flext_auth import p, t

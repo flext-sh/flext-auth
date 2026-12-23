@@ -14,19 +14,16 @@ from __future__ import annotations
 
 from datetime import datetime
 
-import flext_infra
 from flext_api import FlextApiTypes
+from flext_infra import FlextInfraTestRunner
 
-from flext_auth import FlextAuthTypes
-from tests import TestsFlextAuthTypes, tm
+from tests import FlextAuthTypes, TestsFlextAuthTypes, tm
 
 
 class TestsFlextAuthTypings:
     """Observable contract of the composed FlextAuthTypes facade."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "reset_auth_singleton"
-    )
+    pytestmark = FlextInfraTestRunner.nodes.mark.usefixtures("reset_auth_singleton")
 
     @staticmethod
     def test_composes_flext_api_types_via_mro() -> None:
@@ -61,7 +58,7 @@ class TestsFlextAuthTypings:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "alias_name",
         [
             "DateTimeValue",
@@ -87,7 +84,7 @@ class TestsFlextAuthTypings:
         tm.that(alias.__value__, none=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "inherited_type",
         [
             "JsonValue",

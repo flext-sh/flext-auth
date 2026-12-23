@@ -7,9 +7,17 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from flext_core.lazy import install_lazy_exports
 
-_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {}
-__all__ = ()
+if TYPE_CHECKING:
+    from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
+
+
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextAuthApiTestDataHelper": ".support",
+}
+__all__ = ("TestsFlextAuthApiTestDataHelper",)
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

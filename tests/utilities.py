@@ -13,8 +13,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from flext_tests import u as flext_tests_u
 from jwt.algorithms import RSAAlgorithm
 
-from flext_auth import config, u as flext_auth_u
-from tests import c, m, t
+from flext_auth import u as flext_auth_u
+from tests import c, config, m, t
 
 
 class TestsFlextAuthUtilities(flext_auth_u):

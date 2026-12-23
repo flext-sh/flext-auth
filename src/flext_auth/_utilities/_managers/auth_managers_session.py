@@ -10,9 +10,9 @@ from collections.abc import MutableMapping, MutableSequence, Sequence
 from datetime import datetime, timedelta
 from uuid import uuid4
 
-from flext_api import e, r, u
+from flext_api import u
 
-from flext_auth import m, p, t
+from flext_auth import e, m, p, r, t
 
 
 class FlextAuthSessionManagers:

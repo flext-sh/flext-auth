@@ -10,9 +10,9 @@ from collections.abc import MutableMapping, Sequence
 from typing import TYPE_CHECKING, ClassVar
 from uuid import uuid4
 
-from flext_api import r, u
+from flext_api import u
 
-from flext_auth import m, p, t
+from flext_auth import m, p, r, t
 from flext_auth._utilities._managers import FlextAuthUserManagerWrite
 
 if TYPE_CHECKING:

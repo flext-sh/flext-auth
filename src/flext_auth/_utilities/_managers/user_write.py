@@ -9,9 +9,9 @@ from __future__ import annotations
 from collections.abc import MutableMapping, Sequence
 from typing import TYPE_CHECKING
 
-from flext_api import r, u
+from flext_api import u
 
-from flext_auth import p
+from flext_auth import p, r
 from flext_auth._utilities._managers import FlextAuthUserManagerRead
 
 if TYPE_CHECKING:
