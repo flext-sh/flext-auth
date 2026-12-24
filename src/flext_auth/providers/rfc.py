@@ -114,23 +114,5 @@ class FlextAuthRfcProvider(FlextAuthProvider, p.Auth.FlextAuthBaseProvider):
         """
         return r[bool].ok(value=True)
 
-    @override
-    def authenticate(self, credentials: t.JsonMapping) -> p.Result[p.Auth.Token]:
-        """Authenticate user with provided credentials.
-
-        This is an abstract method that must be implemented by RFC-specific providers.
-
-        Args:
-            credentials: Dictionary containing authentication credentials.
-
-        Returns:
-            r[p.Auth.Token]: Authentication token on success, error on failure
-
-        """
-        return r[p.Auth.Token].fail(
-            "RFC provider authenticate() must be implemented by subclass: "
-            f"{credentials!r}",
-        )
-
 
 __all__: MutableSequence[str] = ["FlextAuthRfcProvider"]

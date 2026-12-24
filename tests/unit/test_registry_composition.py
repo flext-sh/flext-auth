@@ -10,6 +10,7 @@ import flext_infra
 from flext_core import FlextRegistry
 
 from flext_auth import FlextAuthRegistry
+from flext_auth.providers import FlextAuthOidcProvider
 from tests import c, m, p, r, tm
 from tests.fixtures import TestsFlextAuthFixtures
 
@@ -128,6 +129,16 @@ class TestsFlextAuthRegistryComposition:
         tm.ok(auth_api.session_service.validate_token(token))
         tm.ok(auth_api.unregister("jwt"), eq=True)
         tm.fail(auth_api.session_service.validate_token(token))
+
+    @staticmethod
+    def test_unimplemented_provider_failure_never_carries_credentials() -> None:
+        """An unsupported login fails without echoing the submitted secret."""
+        rejected = FlextAuthOidcProvider({}).authenticate({
+            "username": "provider-user",
+            "password": c.TEST_CREDENTIAL,
+        })
+        tm.fail(rejected)
+        tm.that(rejected.error, lacks=c.TEST_CREDENTIAL)
 
 
 __all__: list[str] = ["TestsFlextAuthRegistryComposition"]
