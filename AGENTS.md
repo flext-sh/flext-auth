@@ -26,6 +26,7 @@ src/flext_auth/
 ├── base.py
 ├── providers/        # api-key, basic, certificate, jwt, ldap,
 │                     # oauth2/oidc/keycloak, saml, kerberos, rfc
+├── client_credentials.py  # FlextAuthClientCredentials, outbound OAuth 2.0 credential
 ├── services/         # auth_service, identity_service, provider_service, session_service
 ├── _registry/        # base.py, lookup.py, mutation.py (provider domain operations)
 ├── constants.py typings.py protocols.py models.py utilities.py   # AUTO-GENERATED facets
@@ -39,6 +40,7 @@ src/flext_auth/
 | `FlextAuth`       | class   | `api.py`                              | application/provider MRO composition root |
 | `AuthService`     | class   | `services/auth_service.py`            | auth lifecycle                            |
 | `ProviderService` | class   | `services/provider_service.py`        | provider orchestration                    |
+| `FlextAuthClientCredentials` | class | `client_credentials.py` | outbound OAuth 2.0 client credentials |
 | registry          | modules | `_registry/{base,lookup,mutation}.py` | provider selection                        |
 
 ## Conventions (specific to this package)

@@ -13,6 +13,9 @@ from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from flext_auth._protocols.auth import FlextAuthProtocolsAuth
+    from flext_auth._protocols.auth_client_credentials import (
+        FlextAuthProtocolsAuthClientCredentials,
+    )
     from flext_auth._protocols.auth_identity import FlextAuthProtocolsAuthIdentity
     from flext_auth._protocols.auth_identity_request import (
         FlextAuthProtocolsAuthIdentityRequest,
@@ -33,6 +36,7 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextAuthProtocolsAuth": ".auth",
+    "FlextAuthProtocolsAuthClientCredentials": ".auth_client_credentials",
     "FlextAuthProtocolsAuthIdentity": ".auth_identity",
     "FlextAuthProtocolsAuthIdentityRequest": ".auth_identity_request",
     "FlextAuthProtocolsAuthKeycloak": ".auth_keycloak",
@@ -46,6 +50,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
 }
 __all__ = (
     "FlextAuthProtocolsAuth",
+    "FlextAuthProtocolsAuthClientCredentials",
     "FlextAuthProtocolsAuthIdentity",
     "FlextAuthProtocolsAuthIdentityRequest",
     "FlextAuthProtocolsAuthKeycloak",

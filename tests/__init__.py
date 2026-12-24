@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
     from flext_auth import (
         FlextAuth,
+        FlextAuthClientCredentials,
         FlextAuthConfig,
         FlextAuthConstants,
         FlextAuthModels,
@@ -77,6 +78,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextAuthApplicationService": "flext_auth.services",
     "FlextAuthBasicProvider": "flext_auth.providers",
     "FlextAuthCertificateProvider": "flext_auth.providers",
+    "FlextAuthClientCredentials": "flext_auth",
     "FlextAuthConfig": "flext_auth",
     "FlextAuthConstants": "flext_auth",
     "FlextAuthIdentityService": "flext_auth.services",
@@ -138,6 +140,7 @@ __all__ = (
     "FlextAuthApplicationService",
     "FlextAuthBasicProvider",
     "FlextAuthCertificateProvider",
+    "FlextAuthClientCredentials",
     "FlextAuthConfig",
     "FlextAuthConstants",
     "FlextAuthIdentityService",

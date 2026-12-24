@@ -7,20 +7,22 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, MutableSequence
-from typing import TYPE_CHECKING, override
+from typing import override
+
+from flext_api import FlextApi
 
 from flext_auth import e, m, p, t, u
 from flext_auth.providers import FlextAuthOAuth2Tokens
-
-if TYPE_CHECKING:
-    import http.client
 
 
 class FlextAuthOAuth2Provider(FlextAuthOAuth2Tokens):
     """OAuth2 provider using focused configuration and token operation owners."""
 
     def __init__(
-        self, settings: p.Auth.ProviderConfig | Mapping[str, t.Scalar]
+        self,
+        settings: p.Auth.ProviderConfig | Mapping[str, t.Scalar],
+        *,
+        requester: p.Api.Requester | None = None,
     ) -> None:
         """Initialize OAuth2 authentication provider with SOLID principles.
 
@@ -29,6 +31,7 @@ class FlextAuthOAuth2Provider(FlextAuthOAuth2Tokens):
 
         Args:
             settings: Provider configuration mapping or model.
+            requester: HTTP capability; a ``FlextApi`` client when omitted.
 
         Raises:
             ValidationError: If OAuth2 configuration validation failed.
@@ -70,7 +73,7 @@ class FlextAuthOAuth2Provider(FlextAuthOAuth2Tokens):
         self._flow = self._init_flow()
         self.use_pkce = self._init_pkce()
         self._token_endpoint_auth_method = self._init_token_endpoint_auth_method()
-        self._http_client: http.client.HTTPSConnection | None = None
+        self.requester = FlextApi() if requester is None else requester
 
     @property
     @override

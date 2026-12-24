@@ -6,13 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import http.client
-from base64 import b64encode
 from collections.abc import Mapping
-from http import HTTPStatus
 from urllib.parse import urlencode, urlparse
 
-from flext_auth import c, p, r, t, u
+from flext_auth import c, m, p, r, t, u
 
 
 class FlextAuthOAuth2Introspection:
@@ -21,6 +18,7 @@ class FlextAuthOAuth2Introspection:
     _oauth2_config: Mapping[str, t.Primitives]
     _token_endpoint_auth_method: str
     provider_config: p.Auth.ProviderConfig
+    requester: p.Api.Requester
 
     def _build_introspection_form_data(self, token: str) -> p.Result[str]:
         if not token.strip():
@@ -67,9 +65,7 @@ class FlextAuthOAuth2Introspection:
                 "OAuth2 client_id and client_secret are required for"
                 " client_secret_basic",
             )
-        auth_input = f"{client_id}:{client_secret}".encode()
-        encoded_auth = b64encode(auth_input).decode("ascii")
-        headers["Authorization"] = f"Basic {encoded_auth}"
+        headers["Authorization"] = u.Api.basic_authorization(client_id, client_secret)
         return r[Mapping[str, str]].ok(headers)
 
     def _introspect_token(self, token: str) -> p.Result[t.JsonMapping]:
@@ -89,52 +85,29 @@ class FlextAuthOAuth2Introspection:
         if step_errors:
             return r[t.JsonMapping].fail(step_errors[0])
 
-        parsed = urlparse(endpoint_result.value)
-        if parsed.scheme != "https":
-            return r[t.JsonMapping].fail(f"Unsupported URL scheme: {parsed.scheme}")
-
-        request_path = parsed.path or "/"
-        if parsed.query:
-            request_path = f"{request_path}?{parsed.query}"
-
-        connection = http.client.HTTPSConnection(parsed.netloc, timeout=10.0)
-        result: p.Result[t.JsonMapping]
-        try:
-            connection.request(
-                "POST",
-                request_path,
-                body=body_result.value,
+        scheme = urlparse(endpoint_result.value).scheme
+        if scheme != "https":
+            return r[t.JsonMapping].fail(f"Unsupported URL scheme: {scheme}")
+        exchange = self.requester.request(
+            m.Api.HttpRequest(
+                method=c.Api.Method.POST,
+                url=endpoint_result.value,
                 headers=headers_result.value,
+                body=body_result.value,
             )
-            response = connection.getresponse()
-            status_code = response.status
-            response_payload = response.read().decode("utf-8")
-        except (http.client.HTTPException, OSError, ValueError, TypeError) as exc:
-            result = r[t.JsonMapping].fail_op("OAuth2 introspection request", exc)
-        else:
-            if status_code >= HTTPStatus.BAD_REQUEST:
-                error_body = response_payload.strip()
-                error_message = (
-                    f"OAuth2 introspection request failed with status {status_code}"
-                )
-                if error_body:
-                    error_message = f"{error_message}: {error_body}"
-                result = r[t.JsonMapping].fail(error_message)
-            else:
-                try:
-                    parsed_mapping = u.json_mapping_adapter().validate_json(
-                        response_payload,
-                    )
-                except c.EXC_VALIDATION_VALUE as exc:
-                    result = r[t.JsonMapping].fail(
-                        f"OAuth2 introspection payload is not valid JSON: {exc}",
-                        exception=exc,
-                    )
-                else:
-                    result = r[t.JsonMapping].ok(parsed_mapping)
-        finally:
-            connection.close()
-        return result
+        )
+        if exchange.failure:
+            return r[t.JsonMapping].from_failure(exchange)
+        response = exchange.value
+        if not response.success:
+            status = response.status_code
+            return r[t.JsonMapping].fail(
+                f"OAuth2 introspection request failed with status {status}"
+            )
+        return u.try_(
+            lambda: u.json_mapping_adapter().validate_json(response.content),
+            catch=c.EXC_VALIDATION_VALUE,
+        ).map_error(lambda error: f"OAuth2 introspection payload is not valid: {error}")
 
     def _introspection_endpoint(self) -> p.Result[str]:
         for key in ("introspection_endpoint", "token_introspection_endpoint"):

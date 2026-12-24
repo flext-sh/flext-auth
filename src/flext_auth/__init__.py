@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from flext_auth.api import FlextAuth, auth
     from flext_auth.base import FlextAuthServiceBase, s
     from flext_auth.cli import main
+    from flext_auth.client_credentials import FlextAuthClientCredentials
     from flext_auth.constants import FlextAuthConstants, c
     from flext_auth.models import FlextAuthModels, m
     from flext_auth.protocols import FlextAuthProtocols, p
@@ -41,6 +42,7 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextAuth": ".api",
+    "FlextAuthClientCredentials": ".client_credentials",
     "FlextAuthConfig": "._config",
     "FlextAuthConstants": ".constants",
     "FlextAuthModels": ".models",
@@ -78,6 +80,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
 }
 __all__ = (
     "FlextAuth",
+    "FlextAuthClientCredentials",
     "FlextAuthConfig",
     "FlextAuthConstants",
     "FlextAuthModels",

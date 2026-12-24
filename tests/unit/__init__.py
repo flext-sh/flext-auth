@@ -12,12 +12,14 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
+    from tests.unit.test_client_credentials import TestsFlextAuthClientCredentials
     from tests.unit.test_registry_composition import TestsFlextAuthRegistryComposition
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextAuthClientCredentials": ".test_client_credentials",
     "TestsFlextAuthRegistryComposition": ".test_registry_composition",
 }
-__all__ = ("TestsFlextAuthRegistryComposition",)
+__all__ = ("TestsFlextAuthClientCredentials", "TestsFlextAuthRegistryComposition")
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

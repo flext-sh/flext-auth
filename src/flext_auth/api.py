@@ -176,8 +176,24 @@ class FlextAuth(FlextAuthApplicationService):
         return auth
 
 
-auth: p.Auth.Service = FlextAuth()
-"""Public application instance, explicitly composed at the API boundary."""
+auth: p.Auth.Service
+"""Public application instance; composed on first read and then retained."""
+
+
+def __getattr__(name: str) -> p.Auth.Service:
+    """Compose the public instance only when it is read.
+
+    Returns:
+        The retained application instance.
+
+    Raises:
+        AttributeError: For any other name.
+
+    """
+    if name == "auth":
+        instance = globals()["auth"] = FlextAuth()
+        return instance
+    raise AttributeError(name)
 
 
 __all__: MutableSequence[str] = ["FlextAuth", "auth"]
