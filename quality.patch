@@ -1,0 +1,1126 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index 17478da..5c486cd 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -18,7 +18,6 @@ classifiers = [
+   "Typing :: Typed",
+ ]
+ dependencies = [
+-  "aiohttp>=3.14.5",
+   "fastmcp>=4.1.2",
+   "flask>=3.1.3",
+   "flext-api @ git+https://github.com/flext-sh/flext-api.git@0.12.0-dev",
+@@ -28,7 +27,6 @@ dependencies = [
+   "flext-web @ git+https://github.com/flext-sh/flext-web.git@0.12.0-dev",
+   "pydantic>=2.14.1,<3",
+   "pytest>=9.1.1",
+-  "requests>=2.34.2",
+   "schedule>=1.2.2",
+ ]
+ description = "FLEXT Quality - Unified orchestration platform for Claude Code tooling"
+diff --git a/src/flext_quality/_constants/values.py b/src/flext_quality/_constants/values.py
+index 8ca5e34..76cdc72 100644
+--- a/src/flext_quality/_constants/values.py
++++ b/src/flext_quality/_constants/values.py
+@@ -79,6 +79,17 @@ class FlextQualityConstantsValues:
+         "Minimum GitHub path parts for a repository URL."
+         LINK_CHECKER_MIN_PATH_PARTS_FOR_DETAILED_REPO: ClassVar[int] = 3
+         "Minimum GitHub path parts for a detailed repository URL."
++        LINK_CHECKER_HEAD_REFUSALS: ClassVar[frozenset[int]] = frozenset({
++            405,
++            406,
++            409,
++            410,
++            500,
++            501,
++            502,
++            503,
++        })
++        "Statuses that a server without HEAD support answers to it."
+         STYLE_VALIDATOR_MIN_INLINE_CODE_BACKTICKS: ClassVar[int] = 2
+         "Minimum inline-code backticks for detecting code-style lines."
+         STYLE_VALIDATOR_MAX_LINE_PREVIEW_LENGTH: ClassVar[int] = 50
+diff --git a/src/flext_quality/_models/links.py b/src/flext_quality/_models/links.py
+index c3a2128..72a9a15 100644
+--- a/src/flext_quality/_models/links.py
++++ b/src/flext_quality/_models/links.py
+@@ -117,10 +117,6 @@ class FlextQualityModelsLinks:
+                 "Time taken, in seconds, to receive a response for the link check."
+             ),
+         )
+-        redirected: bool | None = m.Field(
+-            default=None,
+-            description=("Whether the link check followed one or more HTTP redirects."),
+-        )
+         final_url: str | None = m.Field(
+             default=None,
+             description="Final URL reached after following any redirects.",
+diff --git a/src/flext_quality/docs/README.md b/src/flext_quality/docs/README.md
+index bf7c864..a3c5b0b 100644
+--- a/src/flext_quality/docs/README.md
++++ b/src/flext_quality/docs/README.md
+@@ -291,16 +291,16 @@ graph TD
+ ### Prerequisites
+ 
+ - **Python**: 3.8 or higher
+-- **Dependencies**: pyyaml, requests, beautifulsoup4, aiohttp, jinja2
++- **Dependencies**: pyyaml, beautifulsoup4, jinja2
+ 
+ ### Quick Installation
+ 
+ ```bash
+ # Install core dependencies
+-pip install pyyaml requests beautifulsoup4
++pip install pyyaml beautifulsoup4
+ 
+ # For full functionality (async validation, HTML reports)
+-pip install aiohttp jinja2
++pip install jinja2
+ 
+ # Optional: For advanced content analysis
+ pip install nltk # For enhanced readability analysis
+@@ -403,7 +403,7 @@ jobs:
+ 
+       - name: Install dependencies
+         run: |
+-          pip install pyyaml requests beautifulsoup4 aiohttp jinja2
++          pip install pyyaml beautifulsoup4 jinja2
+ 
+       - name: Run Documentation Audit
+         id: audit
+@@ -467,7 +467,7 @@ docs_maintenance:
+   stage: test
+   script:
+     - cd docs/maintenance
+-    - pip install pyyaml requests beautifulsoup4 aiohttp jinja2
++    - pip install pyyaml beautifulsoup4 jinja2
+     - python scripts/audit.py --ci-mode --fail-on-errors
+     - python scripts/report.py --format html --output ../reports/
+   artifacts:
+@@ -747,7 +747,7 @@ jobs:
+ 
+ ```bash
+ # Check Python dependencies
+-pip install pyyaml requests beautifulsoup4
++pip install pyyaml beautifulsoup4
+ 
+ # Verify file permissions
+ chmod +x docs/maintenance/scripts/*.py
+@@ -789,11 +789,11 @@ report = auditor.generate_report(format="json")
+ ### Validation Tools
+ 
+ ```python
+-from docs import LinkValidator
++from flext_quality.docs.tools import FlextQualityLinkChecker
+ 
+-validator = LinkValidator(timeout=10, retries=3)
+-results = validator.check_external_links(doc_files)
+-broken_links = validator.get_broken_links()
++checker = FlextQualityLinkChecker()  # limits: config/validation_config.yaml
++results = checker.validate_links(checker.find_all_links(doc_files))
++broken_links = results.errors
+ ```
+ 
+ ## 🤝 Contributing
+@@ -998,7 +998,7 @@ api.run(port=8080)
+ 
+ - [ ] Python 3.8+ installed
+ - [ ] Dependencies installed
+-      (`pip install pyyaml requests beautifulsoup4 aiohttp jinja2`)
++      (`pip install pyyaml beautifulsoup4 jinja2`)
+ - [ ] Directory structure verified (`ls docs/maintenance/`)
+ 
+ ### ✅ Configuration Ready
+diff --git a/src/flext_quality/docs/scripts/audit.py b/src/flext_quality/docs/scripts/audit.py
+index 6529574..f38f8a2 100644
+--- a/src/flext_quality/docs/scripts/audit.py
++++ b/src/flext_quality/docs/scripts/audit.py
+@@ -17,15 +17,14 @@ from __future__ import annotations
+ 
+ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+ from datetime import datetime, timedelta
+-from http import HTTPStatus
+ from pathlib import Path
+ from typing import Annotated, Final, override
+ 
+-import requests
+ from flext_cli import cli
+ 
+ from flext_quality import c, m, p, r, s, t, u
+ from flext_quality.docs.core import FlextQualityConfigManager
++from flext_quality.docs.tools import FlextQualityLinkChecker
+ 
+ 
+ class FlextQualityDocumentationAuditor:
+@@ -110,6 +109,7 @@ class FlextQualityDocumentationAuditor:
+         self.audit_rules: p.Quality.AuditRulesConfig = (
+             self.config_manager.resolve_audit_rules()
+         )
++        self.config_dir = config_dir
+         self.style_guide: p.Quality.StyleGuideConfig = (
+             self.config_manager.resolve_style_guide()
+         )
+@@ -518,6 +518,7 @@ class FlextQualityDocumentationAuditor:
+         """Check links and references for validity."""
+         link_validation = self.validation_config.link_validation
+         all_links: MutableSequence[t.HeaderMapping] = []
++        readable: MutableSequence[Path] = []
+         image_refs: MutableSequence[Mapping[str, str]] = []
+         for file_path in doc_files:
+             read = u.Cli.files_read_text(file_path)
+@@ -530,18 +531,9 @@ class FlextQualityDocumentationAuditor:
+                 })
+                 continue
+             content = read.value
+-            external_links = u.Quality.compile_pattern(
+-                r"\\[([^\\]]+)\\]\\((https?://[^)]+)\\)",
+-            ).findall(content)
+-            for text, url in external_links:
+-                all_links.append({
+-                    "url": url,
+-                    "text": text,
+-                    "file": str(file_path.relative_to(self.project_root)),
+-                    "type": "external",
+-                })
++            readable.append(file_path)
+             internal_links = u.Quality.compile_pattern(
+-                r"\\[([^\\]]+)\\]\\(([^)]+)\\)",
++                r"(?<!!)\[([^\]]+)\]\(([^)]+)\)",
+             ).findall(content)
+             for text, link in internal_links:
+                 if not link.startswith(("http://", "https://", "#", "mailto:")):
+@@ -552,7 +544,7 @@ class FlextQualityDocumentationAuditor:
+                         "type": "internal",
+                     })
+             images = u.Quality.compile_pattern(
+-                r"!\\[([^\\]]*)\\]\\(([^)]+)\\)",
++                r"!\[([^\]]*)\]\(([^)]+)\)",
+             ).findall(content)
+             for alt_text, src in images:
+                 image_refs.append({
+@@ -561,46 +553,33 @@ class FlextQualityDocumentationAuditor:
+                     "file": str(file_path.relative_to(self.project_root)),
+                 })
+         if link_validation.check_external:
+-            self._validate_external_links(all_links)
++            self._validate_external_links(readable)
+         if link_validation.check_internal:
+             self._validate_internal_links(all_links, doc_files)
+         if link_validation.check_images:
+             self._validate_images(image_refs)
+ 
+-    def _validate_external_links(self, links: Sequence[t.HeaderMapping]) -> None:
+-        """Validate external links."""
+-        link_validation = self.validation_config.link_validation
+-        timeout = link_validation.timeout
+-        user_agent = link_validation.user_agent
+-        external_links = [link for link in links if link["type"] == "external"]
+-        for link in external_links:
+-            try:
+-                response = requests.head(
+-                    str(link["url"]),
+-                    timeout=timeout,
+-                    headers={"User-Agent": user_agent},
+-                    allow_redirects=True,
+-                )
+-                if response.status_code >= HTTPStatus.BAD_REQUEST:
+-                    self.results.issues.append({
+-                        "type": "broken_external_link",
+-                        "severity": "high",
+-                        "file": link["file"],
+-                        "url": link["url"],
+-                        "status_code": response.status_code,
+-                        "recommendation": (
+-                            f"Fix or remove broken link (HTTP {response.status_code})"
+-                        ),
+-                    })
+-            except requests.RequestException as e:
+-                self.results.issues.append({
+-                    "type": "unreachable_external_link",
+-                    "severity": "high",
+-                    "file": link["file"],
+-                    "url": link["url"],
+-                    "error": str(e),
+-                    "recommendation": "Verify link URL and accessibility",
+-                })
++    def _validate_external_links(self, doc_files: Sequence[Path]) -> None:
++        """Report the external links that their one checker finds broken."""
++        checker = FlextQualityLinkChecker(self.config_dir)
++        broken = checker.validate_links(checker.find_all_links(doc_files)).errors
++        for link in broken:
++            answered = link.status_code is not None
++            self.results.issues.append({
++                "type": (
++                    "broken_external_link" if answered else "unreachable_external_link"
++                ),
++                "severity": "high",
++                "file": str(Path(link.file or "").relative_to(self.project_root)),
++                "url": link.url,
++                "status_code": link.status_code,
++                "error": link.error,
++                "recommendation": (
++                    f"Fix or remove broken link ({link.error})"
++                    if answered
++                    else "Verify link URL and accessibility"
++                ),
++            })
+ 
+     def _validate_internal_links(
+         self,
+@@ -618,7 +597,7 @@ class FlextQualityDocumentationAuditor:
+                 link_file_dir = (
+                     Path(file_val).parent if isinstance(file_val, str) else Path()
+                 )
+-                potential_target = (link_file_dir / target_file).resolve()
++                potential_target = self.project_root / link_file_dir / target_file
+                 if not potential_target.exists():
+                     self.results.issues.append({
+                         "type": "broken_internal_link",
+diff --git a/src/flext_quality/docs/scripts/validate.py b/src/flext_quality/docs/scripts/validate.py
+index c817889..4be03cf 100644
+--- a/src/flext_quality/docs/scripts/validate.py
++++ b/src/flext_quality/docs/scripts/validate.py
+@@ -15,17 +15,14 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
+-import concurrent.futures
+ from collections.abc import MutableMapping, MutableSequence, Sequence
+-from http import HTTPStatus
+ from pathlib import Path
+ from typing import Final, override
+ 
+-import requests
+-from flext_api import FlextApiConstants
+ from flext_cli import cli
+ 
+ from flext_quality import c, m, p, r, s, u
++from flext_quality.docs.tools import FlextQualityLinkChecker
+ 
+ 
+ class FlextQualityDocumentationValidator:
+@@ -38,18 +35,9 @@ class FlextQualityDocumentationValidator:
+     class LinkValidator:
+         """Advanced link validation and checking system."""
+ 
+-        def __init__(
+-            self,
+-            timeout: int = 10,
+-            retries: int = 3,
+-            max_workers: int = 5,
+-        ) -> None:
+-            """Initialize the link validator with timeout and retry settings."""
++        def __init__(self) -> None:
++            """Start the validator with empty results."""
+             super().__init__()
+-            self.timeout = timeout
+-            self.retries = retries
+-            self.max_workers = max_workers
+-            self.user_agent = "FLEXT-Quality-Link-Validator/1.0"
+             self.results: m.Quality.LinkValidatorResults = (
+                 m.Quality.LinkValidatorResults(
+                     timestamp=u.now().isoformat(),
+@@ -177,182 +165,26 @@ class FlextQualityDocumentationValidator:
+             return None
+ 
+         def validate_external_links(
+-            self,
+-            links: Sequence[p.Quality.LinkRecord],
+-            *,
+-            verbose: bool = False,
++            self, links: Sequence[p.Quality.LinkRecord]
+         ) -> p.Quality.LinkValidatorResults:
+-            """Validate external links with concurrent checking.
++            """Validate the external links through their one checker.
+ 
+             Returns:
+                 The resulting ``m.Quality.LinkValidatorResults``.
+ 
+             """
+-            external_links = [link for link in links if link.type == "external"]
+-            if not external_links:
+-                return self.results
+-            with concurrent.futures.ThreadPoolExecutor(
+-                max_workers=self.max_workers,
+-            ) as executor:
+-                futures = [
+-                    executor.submit(
+-                        self._check_single_external_link,
+-                        link,
+-                        verbose=verbose,
+-                    )
+-                    for link in external_links
+-                ]
+-                for future in concurrent.futures.as_completed(futures):
+-                    result = future.result()
+-                    self.results.links_checked += 1
+-                    if result.valid:
+-                        self.results.valid_links += 1
+-                    else:
+-                        self.results.broken_links += 1
+-                        self.results.errors.append(
+-                            m.Quality.LinkCheckResult.model_validate(result)
+-                        )
+-            return self.results
+-
+-        def _make_http_request(
+-            self,
+-            url: str,
+-            method: FlextApiConstants.Api.Method = FlextApiConstants.Api.Method.HEAD,
+-        ) -> requests.Response:
+-            """Make an HTTP request with appropriate headers.
+-
+-            Returns:
+-                The resulting ``requests.Response``.
+-
+-            """
+-            headers = {"User-Agent": self.user_agent}
+-            if method == FlextApiConstants.Api.Method.HEAD:
+-                headers["Accept"] = "*/*"
+-            request_func = (
+-                requests.head
+-                if method == FlextApiConstants.Api.Method.HEAD
+-                else requests.get
+-            )
+-            return request_func(
+-                url,
+-                timeout=self.timeout,
+-                headers=headers,
+-                allow_redirects=True,
+-            )
+-
+-        @staticmethod
+-        def _should_retry_with_get(status_code: int) -> bool:
+-            """Check if we should retry with GET for certain status codes.
+-
+-            Returns:
+-                The resulting ``bool``.
+-
+-            """
+-            return status_code in {405, 406, 409, 410, 500, 502, 503}
+-
+-        def _handle_request_attempt(
+-            self,
+-            link: p.Quality.LinkRecord,
+-            attempt: int,
+-        ) -> p.Quality.LinkCheckResult | None:
+-            """Handle a single request attempt.
+-
+-            Returns:
+-                The resulting ``m.Quality.LinkCheckResult | None``.
+-
+-            """
+-            result: p.Quality.LinkCheckResult | None = None
+-            base_result = m.Quality.LinkCheckResult(
+-                url=link.url,
+-                file=link.file,
+-                line=link.line_number,
+-            )
+-            try:
+-                result = self._handle_request_attempt_unchecked(link, base_result)
+-            except requests.exceptions.Timeout:
+-                if attempt == self.retries - 1:
+-                    result = base_result.model_copy(
+-                        update={
+-                            "valid": False,
+-                            "error": f"Timeout after {self.timeout}s",
+-                        },
+-                    )
+-            except requests.exceptions.RequestException as e:
+-                if attempt == self.retries - 1:
+-                    result = base_result.model_copy(
+-                        update={"valid": False, "error": str(e)},
+-                    )
+-            except c.EXC_OS_RUNTIME_VALUE as e:
+-                result = base_result.model_copy(
+-                    update={"valid": False, "error": f"Unexpected error: {e!s}"},
+-                )
+-            return result
+-
+-        def _handle_request_attempt_unchecked(
+-            self,
+-            link: p.Quality.LinkRecord,
+-            base_result: p.Quality.LinkCheckResult,
+-        ) -> p.Quality.LinkCheckResult:
+-            """Handle one request attempt while letting transport exceptions propagate.
+-
+-            Returns:
+-                The resulting ``m.Quality.LinkCheckResult``.
+-
+-            """
+-            response = self._make_http_request(link.url)
+-            if response.status_code < HTTPStatus.BAD_REQUEST:
+-                success_result: p.Quality.LinkCheckResult = base_result.model_copy(
+-                    update={"valid": True, "status_code": response.status_code},
+-                )
+-                return success_result
+-            if self._should_retry_with_get(response.status_code):
+-                response = self._make_http_request(
+-                    link.url,
+-                    FlextApiConstants.Api.Method.GET,
+-                )
+-            if response.status_code < HTTPStatus.BAD_REQUEST:
+-                retry_success_result: p.Quality.LinkCheckResult = (
+-                    base_result.model_copy(
+-                        update={"valid": True, "status_code": response.status_code},
+-                    )
+-                )
+-                return retry_success_result
+-            failure_result: p.Quality.LinkCheckResult = base_result.model_copy(
+-                update={
+-                    "valid": False,
+-                    "status_code": response.status_code,
+-                    "error": f"HTTP {response.status_code}",
+-                },
++            checked = FlextQualityLinkChecker().validate_links(links)
++            self.results.links_checked += checked.links_checked
++            self.results.valid_links += checked.valid_links
++            self.results.broken_links += checked.broken_links
++            self.results.errors.extend(
++                m.Quality.LinkCheckResult.model_validate(error)
++                for error in checked.errors
+             )
+-            return failure_result
+-
+-        def _check_single_external_link(
+-            self,
+-            link: p.Quality.LinkRecord,
+-            *,
+-            verbose: bool = False,
+-        ) -> p.Quality.LinkCheckResult:
+-            """Check a single external link.
+-
+-            Returns:
+-                The resulting ``m.Quality.LinkCheckResult``.
+-
+-            """
+-            _ = verbose
+-            for attempt in range(self.retries):
+-                attempt_result = self._handle_request_attempt(link, attempt)
+-                if attempt_result is not None:
+-                    return attempt_result
+-            max_retry_result: p.Quality.LinkCheckResult = (
+-                m.Quality.LinkCheckResult.model_validate({
+-                    "valid": False,
+-                    "url": link.url,
+-                    "file": link.file,
+-                    "line": link.line_number,
+-                    "error": "Max retries exceeded",
+-                })
++            self.results.performance = m.Quality.LinkPerformanceMetrics.model_validate(
++                checked.performance
+             )
+-            return max_retry_result
++            return self.results
+ 
+         def validate_internal_links(
+             self,
+@@ -872,21 +704,6 @@ class FlextQualityDocumentationValidator:
+             description="Validation report output directory",
+             validate_default=True,
+         )
+-        timeout: int = m.Field(
+-            10,
+-            description="External request timeout",
+-            validate_default=True,
+-        )
+-        retries: int = m.Field(
+-            3,
+-            description="External request retries",
+-            validate_default=True,
+-        )
+-        workers: int = m.Field(
+-            5,
+-            description="Concurrent link workers",
+-            validate_default=True,
+-        )
+ 
+         def _execute_checks(
+             self,
+@@ -897,10 +714,7 @@ class FlextQualityDocumentationValidator:
+         ) -> bool:
+             run_any = False
+             if self.external_links or self.all:
+-                _ = link_validator.validate_external_links(
+-                    all_links,
+-                    verbose=self.verbose,
+-                )
++                _ = link_validator.validate_external_links(all_links)
+                 run_any = True
+             if self.internal_links or self.all:
+                 _ = link_validator.validate_internal_links(all_links, doc_files)
+@@ -932,11 +746,7 @@ class FlextQualityDocumentationValidator:
+ 
+             """
+             doc_files = FlextQualityDocumentationValidator.discover_validation_files()
+-            link_validator = FlextQualityDocumentationValidator.LinkValidator(
+-                timeout=self.timeout,
+-                retries=self.retries,
+-                max_workers=self.workers,
+-            )
++            link_validator = FlextQualityDocumentationValidator.LinkValidator()
+             content_validator = FlextQualityDocumentationValidator.ContentValidator()
+             all_links = link_validator.find_all_links(doc_files)
+             if not self._execute_checks(
+diff --git a/src/flext_quality/docs/tools/link_checker.py b/src/flext_quality/docs/tools/link_checker.py
+index c605e7c..8abc882 100644
+--- a/src/flext_quality/docs/tools/link_checker.py
++++ b/src/flext_quality/docs/tools/link_checker.py
+@@ -1,6 +1,7 @@
+ """FLEXT Quality Link Validation Tool.
+ 
+-Link validation using the declared configuration and causal transport errors.
++The one owner of outbound link checks: the auditor and the validator ask it, and
++it asks ``flext-api`` with the limits declared in the validation configuration.
+ 
+ Copyright (c) 2026 FLEXT Team. All rights reserved.
+ SPDX-License-Identifier: MIT
+@@ -8,16 +9,19 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
+-import asyncio
+ import pathlib
+ import time
+ from collections.abc import Mapping, MutableSequence, Sequence
+ from concurrent.futures import ThreadPoolExecutor
++from functools import partial
+ from urllib.parse import urlparse
+-from urllib.robotparser import RobotFileParser
+ 
+-import requests
+-from aiohttp import ClientSession, ClientTimeout
++from flext_api import (
++    FlextApi,
++    FlextApiConstants,
++    FlextApiModels,
++    settings as api_settings,
++)
+ 
+ from flext_quality import c, m, p, t, u
+ from flext_quality.docs.core import FlextQualityConfigManager
+@@ -34,7 +38,6 @@ class FlextQualityLinkChecker:
+         self.settings: p.Quality.LinkValidationConfig = (
+             self.validation_config.link_validation
+         )
+-        self.session: ClientSession | None = None
+         self.results: m.Quality.LinkValidatorResults = m.Quality.LinkValidatorResults(
+             timestamp=u.now().isoformat(),
+             performance=m.Quality.LinkPerformanceMetrics(),
+@@ -113,228 +116,110 @@ class FlextQualityLinkChecker:
+             return "image"
+         return "internal"
+ 
+-    async def check_link_async(
+-        self,
+-        url: str,
+-        context: t.JsonMapping | None = None,
+-    ) -> p.Quality.LinkCheckResult:
+-        """Check one link and propagate the first transport failure.
+-
+-        Args:
+-            url: URL checked for reachability.
+-            context: Optional link record metadata attached to the result.
++    def _client(self) -> FlextApi:
++        """Build the client that follows the declared link policy.
+ 
+         Returns:
+-            The resulting ``m.Quality.LinkCheckResult``.
+-
+-        Raises:
+-            RuntimeError: If Link checker session is not initialized.
++            The client; it sends no credential and names itself to each server.
+ 
+         """
+-        start_time = time.time()
+-        if self.session is None:
+-            msg = "Link checker session is not initialized"
+-            raise RuntimeError(msg)
+-
+-        async with self.session.head(
+-            url,
+-            timeout=ClientTimeout(total=self.settings.timeout),
+-            allow_redirects=self.settings.follow_redirects,
+-            max_redirects=self.settings.max_redirects,
+-            headers={"User-Agent": self.settings.user_agent},
+-        ) as response:
+-            response_time = time.time() - start_time
+-            result = m.Quality.LinkCheckResult(
+-                url=url,
+-                status_code=response.status,
+-                response_time=response_time,
+-                valid=response.status in self.settings.acceptable_status_codes,
+-                redirected=bool(response.history),
+-                final_url=str(response.url),
+-                content_type=response.headers.get("content-type", ""),
+-                context=context or {},
++        limits = self.settings
++        return FlextApi(
++            runtime_settings=api_settings.clone(
++                Api={
++                    "base_url": "",
++                    "default_headers": {"User-Agent": limits.user_agent},
++                    "max_redirects": (
++                        limits.max_redirects if limits.follow_redirects else 0
++                    ),
++                    "timeout": limits.timeout,
++                }
+             )
+-            self.results.performance.slowest_response = max(
+-                self.results.performance.slowest_response,
+-                response_time,
+-            )
+-            return result
+-
+-    def check_link_sync(
+-        self,
+-        url: str,
+-        context: t.JsonMapping | None = None,
+-    ) -> p.Quality.LinkCheckResult:
+-        """Check a link once and propagate the first transport failure.
+-
+-        Args:
+-            url: URL checked for reachability.
+-            context: Optional link record metadata attached to the result.
+-
+-        Returns:
+-            The resulting ``m.Quality.LinkCheckResult``.
+-
+-        """
+-        start_time = time.time()
+-        response = requests.head(
+-            url,
+-            timeout=self.settings.timeout,
+-            headers={"User-Agent": self.settings.user_agent},
+-            allow_redirects=self.settings.follow_redirects,
+-        )
+-        response_time = time.time() - start_time
+-        result = m.Quality.LinkCheckResult(
+-            url=url,
+-            status_code=response.status_code,
+-            response_time=response_time,
+-            valid=response.status_code in self.settings.acceptable_status_codes,
+-            redirected=bool(response.history),
+-            final_url=response.url,
+-            content_type=response.headers.get("content-type", ""),
+-            context=context or {},
+         )
+-        self.results.performance.slowest_response = max(
+-            self.results.performance.slowest_response,
+-            response_time,
+-        )
+-        return result
+ 
+-    def _record_batch_performance(
+-        self,
+-        results: Sequence[p.Quality.LinkCheckResult],
+-        start_time: float,
+-    ) -> Sequence[p.Quality.LinkCheckResult]:
+-        """Record batch timing metrics and return the results unchanged.
++    def _check_link(
++        self, api: FlextApi, link: p.Quality.LinkRecord
++    ) -> m.Quality.LinkCheckResult:
++        """Check one link.
+ 
+-        Returns:
+-            The resulting ``Sequence[p.Quality.LinkCheckResult]``.
+-
+-        """
+-        self.results.performance.total_time = time.time() - start_time
+-        valid_times: Sequence[float] = [
+-            r.response_time for r in results if r.response_time is not None and r.valid
+-        ]
+-        if valid_times:
+-            self.results.performance.average_response_time = sum(valid_times) / len(
+-                valid_times,
+-            )
+-        return results
+-
+-    async def check_links_batch_async(
+-        self,
+-        links: Sequence[p.Quality.LinkRecord],
+-    ) -> Sequence[p.Quality.LinkCheckResult]:
+-        """Check multiple links asynchronously.
++        ``HEAD`` asks without the body. Some servers do not implement it, so their
++        refusal says nothing of the page, and ``GET`` asks what a reader asks.
+ 
+         Args:
+-            links: Link records checked concurrently.
++            api: Client shared by the run.
++            link: Link record to check.
+ 
+         Returns:
+-            The resulting ``Sequence[p.Quality.LinkCheckResult]``.
++            The outcome; a transport failure is a broken link with its cause.
+ 
+         """
+-        start_time = time.time()
+-
+-        semaphore = asyncio.Semaphore(
+-            self.validation_config.validation.max_concurrent_requests,
++        started = time.monotonic()
++        methods = FlextApiConstants.Api.Method
++        answer = api.client.request_wire(
++            FlextApiModels.Api.HttpRequest(method=methods.HEAD, url=link.url)
++        )
++        if (
++            answer.success
++            and answer.value.status_code in c.Quality.LINK_CHECKER_HEAD_REFUSALS
++        ):
++            answer = api.client.request_wire(
++                FlextApiModels.Api.HttpRequest(method=methods.GET, url=link.url)
++            )
++        checked = m.Quality.LinkCheckResult(
++            url=link.url,
++            file=link.file,
++            line=link.line_number,
++            context=link.context or {},
++            response_time=time.monotonic() - started,
++        )
++        if answer.failure:
++            return checked.model_copy(update={"valid": False, "error": answer.error})
++        response = answer.value
++        valid = response.status_code in self.settings.acceptable_status_codes
++        return checked.model_copy(
++            update={
++                "valid": valid,
++                "status_code": response.status_code,
++                "final_url": str(response.url),
++                "content_type": response.headers.get("content-type", ""),
++                "error": None if valid else f"HTTP {response.status_code}",
++            }
+         )
+ 
+-        async def check_with_semaphore(
+-            link_info: p.Quality.LinkRecord,
+-        ) -> p.Quality.LinkCheckResult:
+-            async with semaphore:
+-                url = link_info.url
+-                context = link_info.context
+-                return await self.check_link_async(url, context)
+-
+-        tasks = [check_with_semaphore(link) for link in links]
+-
+-        results = await asyncio.gather(*tasks)
+-
+-        return self._record_batch_performance(results, start_time)
+-
+-    def check_links_batch_sync(
+-        self,
+-        links: Sequence[p.Quality.LinkRecord],
+-    ) -> Sequence[p.Quality.LinkCheckResult]:
+-        """Check multiple links synchronously with thread pool.
+-
+-        Args:
+-            links: Link records checked by the worker pool.
+-
+-        Returns:
+-            The resulting ``Sequence[p.Quality.LinkCheckResult]``.
+-
+-        """
+-        start_time = time.time()
+-
+-        def check_single(link_info: p.Quality.LinkRecord) -> p.Quality.LinkCheckResult:
+-            url = link_info.url
+-            ctx = link_info.context
+-            return self.check_link_sync(url, ctx)
+-
+-        with ThreadPoolExecutor(
+-            max_workers=self.validation_config.validation.max_concurrent_requests,
+-        ) as executor:
+-            results = list(executor.map(check_single, links))
+-
+-        return self._record_batch_performance(results, start_time)
+-
+-    async def validate_links(
+-        self,
+-        links: Sequence[p.Quality.LinkRecord],
+-        *,
+-        use_async: bool = True,
++    def validate_links(
++        self, links: Sequence[p.Quality.LinkRecord]
+     ) -> p.Quality.LinkValidatorResults:
+-        """Validate all provided links.
++        """Check the external links among ``links`` and record the outcome.
+ 
+         Args:
+-            links: Link records validated in one run.
+-            use_async: Use the asyncio path instead of the thread pool.
++            links: Link records of one run; the other kinds need no request.
+ 
+         Returns:
+-            The resulting ``m.Quality.LinkValidatorResults``.
++            The results of this checker, this run included.
+ 
+         """
+-        self.results.links_checked = len(links)
+-
+-        if use_async:
+-            async with ClientSession() as session:
+-                self.session = session
+-                try:
+-                    results = await self.check_links_batch_async(links)
+-                finally:
+-                    self.session = None
+-        else:
+-            results = self.check_links_batch_sync(links)
+-
+-        # Process results
+-        for result in results:
+-            if result.valid:
+-                self.results.valid_links += 1
+-            else:
+-                self.results.broken_links += 1
+-                self.results.errors.append(
+-                    m.Quality.LinkCheckResult.model_validate(result)
+-                )
+-
++        external = [link for link in links if link.type == "external"]
++        started = time.monotonic()
++        workers = self.validation_config.validation.max_concurrent_requests
++        with self._client() as api, ThreadPoolExecutor(max_workers=workers) as pool:
++            checked = list(pool.map(partial(self._check_link, api), external))
++        broken = [result for result in checked if not result.valid]
++        times = [
++            result.response_time
++            for result in checked
++            if result.valid and result.response_time is not None
++        ]
++        self.results.links_checked += len(checked)
++        self.results.valid_links += len(checked) - len(broken)
++        self.results.broken_links += len(broken)
++        self.results.errors.extend(broken)
++        self.results.performance = m.Quality.LinkPerformanceMetrics(
++            total_time=time.monotonic() - started,
++            average_response_time=sum(times) / len(times) if times else 0.0,
++            slowest_response=max(times, default=0.0),
++        )
+         return self.results
+ 
+-    def check_robots_txt(self, domain: str) -> bool:
+-        """Check if crawling is allowed by robots.txt.
+-
+-        Args:
+-            domain: Domain whose robots.txt is consulted.
+-
+-        Returns:
+-            The resulting ``bool``.
+-
+-        """
+-        rp = RobotFileParser()
+-        rp.set_url(f"https://{domain}/robots.txt")
+-        rp.read()
+-        return rp.can_fetch(self.settings.user_agent, "/")
+-
+     def validate_github_links(
+         self,
+         links: Sequence[t.JsonMapping],
+@@ -483,25 +368,7 @@ Broken Links:
+         return filepath
+ 
+     @staticmethod
+-    def validate_links_sync(
+-        links: Sequence[p.Quality.LinkRecord],
+-        config_dir: str | pathlib.Path | None = None,
+-    ) -> p.Quality.LinkValidatorResults:
+-        """Validate links synchronously.
+-
+-        Args:
+-            links: Link records validated in one run.
+-            config_dir: Optional configuration directory for the checker.
+-
+-        Returns:
+-            The resulting ``m.Quality.LinkValidatorResults``.
+-
+-        """
+-        checker = FlextQualityLinkChecker(config_dir)
+-        return asyncio.run(checker.validate_links(links, use_async=False))
+-
+-    @staticmethod
+-    async def run_demo() -> None:
++    def run_demo() -> None:
+         """Run the example validation without leaking module-level test data."""
+         test_links: Sequence[p.Quality.LinkRecord] = [
+             m.Quality.LinkRecord(
+@@ -527,7 +394,7 @@ Broken Links:
+             ),
+         ]
+         checker = FlextQualityLinkChecker()
+-        await checker.validate_links(test_links)
++        checker.validate_links(test_links)
+         checker.save_report()
+ 
+     @staticmethod
+@@ -538,7 +405,7 @@ Broken Links:
+             The resulting ``int``.
+ 
+         """
+-        asyncio.run(FlextQualityLinkChecker.run_demo())
++        FlextQualityLinkChecker.run_demo()
+         return 0
+ 
+ 
+diff --git a/tests/unit/test_docs_link_checker.py b/tests/unit/test_docs_link_checker.py
+new file mode 100644
+index 0000000..536249d
+--- /dev/null
++++ b/tests/unit/test_docs_link_checker.py
+@@ -0,0 +1,158 @@
++"""Contract of the one outbound link checker, read on real loopback servers.
++
++Copyright (c) 2026 FLEXT Team. All rights reserved.
++SPDX-License-Identifier: MIT
++"""
++
++from __future__ import annotations
++
++from collections.abc import Generator
++from contextlib import contextmanager
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++from pathlib import Path
++from threading import Thread
++
++from flext_infra import FlextInfraTestRunner
++
++from tests import (
++    FlextQualityDocumentationAuditor,
++    FlextQualityDocumentationValidator,
++    FlextQualityLinkChecker,
++    m,
++    tm,
++)
++
++
++class TestsFlextQualityLinkChecker:
++    """One policy decides each link, whoever asks."""
++
++    @staticmethod
++    @contextmanager
++    def _site(seen: list[tuple[str, str, str]]) -> Generator[str]:
++        """Serve one page per outcome.
++
++        Yields:
++            The base URL; ``seen`` collects method, path and user agent.
++
++        """
++
++        class Handler(BaseHTTPRequestHandler):
++            """Peer whose path names its answer."""
++
++            def _answer(self) -> None:
++                """Record the request and answer what the path says."""
++                seen.append((self.command, self.path, self.headers["user-agent"]))
++                target = {"/moved": "/page", "/loop": "/loop"}.get(self.path)
++                status = {
++                    "/moved": 301,
++                    "/loop": 302,
++                    "/gone": 404,
++                    "/no-head": 405 if self.command == "HEAD" else 200,
++                }.get(self.path, 200)
++                self.send_response(status)
++                if target is not None:
++                    self.send_header("location", target)
++                # A page that is not the JSON it declares is still a page.
++                self.send_header("content-type", "application/json")
++                self.send_header("content-length", "0")
++                self.end_headers()
++
++            def do_GET(self) -> None:
++                """Answer a reader."""
++                self._answer()
++
++            def do_HEAD(self) -> None:
++                """Answer a checker."""
++                self._answer()
++
++        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
++        Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
++        try:
++            yield f"http://127.0.0.1:{server.server_port}"
++        finally:
++            server.shutdown()
++            server.server_close()
++
++    @staticmethod
++    def _link(url: str, kind: str = "external") -> m.Quality.LinkRecord:
++        return m.Quality.LinkRecord(
++            url=url, text="link", type=kind, file="guide.md", line_number=7
++        )
++
++    @FlextInfraTestRunner.nodes.mark.parametrize(
++        ("path", "status", "error", "methods"),
++        [
++            ("/page", 200, None, ["HEAD"]),
++            ("/moved", 200, None, ["HEAD", "HEAD"]),
++            ("/no-head", 200, None, ["HEAD", "GET"]),
++            ("/gone", 404, "HTTP 404", ["HEAD"]),
++            ("/loop", None, "redirect limit exceeded", ["HEAD"] * 6),
++        ],
++    )
++    def test_each_answer_has_one_outcome(
++        self, path: str, status: int | None, error: str | None, methods: list[str]
++    ) -> None:
++        """The declared limits decide, and a server without HEAD is read."""
++        seen: list[tuple[str, str, str]] = []
++        with self._site(seen) as base_url:
++            results = FlextQualityLinkChecker().validate_links([
++                self._link(base_url + path)
++            ])
++        tm.that(results.links_checked, eq=1)
++        tm.that(results.valid_links, eq=0 if error else 1)
++        tm.that(results.broken_links, eq=1 if error else 0)
++        tm.that(
++            [(item.status_code, item.line) for item in results.errors],
++            eq=[(status, 7)] if error else [],
++        )
++        if error:
++            tm.that(results.errors[0].error, has=error)
++        tm.that([entry[0] for entry in seen], eq=methods)
++        tm.that({entry[2] for entry in seen}, eq={"FLEXT-Quality-Doc-Validator/1.0"})
++
++    def test_an_unreachable_host_does_not_hide_the_others(self) -> None:
++        """A transport failure is the outcome of its link, not of the run."""
++        seen: list[tuple[str, str, str]] = []
++        with self._site(seen) as base_url:
++            results = FlextQualityLinkChecker().validate_links([
++                self._link("http://127.0.0.1:1/x"),
++                self._link("guide.md", "internal"),
++                self._link(f"{base_url}/page"),
++            ])
++        tm.that((results.links_checked, results.valid_links), eq=(2, 1))
++        tm.that([item.url for item in results.errors], eq=["http://127.0.0.1:1/x"])
++        tm.that(results.errors[0].status_code, none=True)
++
++    def test_the_validator_and_the_auditor_ask_the_checker(
++        self, tmp_path: Path
++    ) -> None:
++        """Both report what the checker found, with the place of the link."""
++        page = tmp_path / "docs" / "guide.md"
++        page.parent.mkdir()
++        with self._site([]) as base_url:
++            page.write_text(
++                f"# Guide\n\n[ok]({base_url}/page) [gone]({base_url}/gone)\n"
++                "[dead](http://127.0.0.1:1/x) [here](guide.md) [lost](lost.md)\n"
++                "![drawing](missing.png)\n",
++                encoding="utf-8",
++            )
++            validator = FlextQualityDocumentationValidator.LinkValidator()
++            validated = validator.validate_external_links(
++                validator.find_all_links([page])
++            )
++            auditor = FlextQualityDocumentationAuditor()
++            auditor.project_root = tmp_path
++            auditor.check_links_and_references([page])
++        tm.that((validated.links_checked, validated.broken_links), eq=(3, 2))
++        tm.that(
++            sorted(
++                (str(issue["type"]), str(issue["file"]))
++                for issue in auditor.results.issues
++            ),
++            eq=[
++                ("broken_external_link", "docs/guide.md"),
++                ("broken_internal_link", "docs/guide.md"),
++                ("missing_image", "docs/guide.md"),
++                ("unreachable_external_link", "docs/guide.md"),
++            ],
++        )
