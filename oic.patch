@@ -1210,7 +1210,7 @@ index 14e16f6..65e4478 100644
          tm.that(seen[1][2], eq=f"Bearer {access_value}")
          tm.that(seen[1][3], eq="application/json")
 diff --git a/tests/unit/test_extension.py b/tests/unit/test_extension.py
-index bbc6345..6f243c1 100644
+index bbc6345..7821999 100644
 --- a/tests/unit/test_extension.py
 +++ b/tests/unit/test_extension.py
 @@ -11,6 +11,7 @@ SPDX-License-Identifier: MIT
@@ -1221,7 +1221,7 @@ index bbc6345..6f243c1 100644
  from collections.abc import Callable, Generator, Sequence
  
  from flext_infra import FlextInfraTestRunner
-@@ -71,23 +72,42 @@ class TestsFlextOracleOicExtension:
+@@ -71,23 +72,43 @@ class TestsFlextOracleOicExtension:
      @staticmethod
      def monitoring_api(
          settings: FlextOracleOicSettings,
@@ -1256,6 +1256,7 @@ index bbc6345..6f243c1 100644
 +                            update={
 +                                "base_url": base_url,
 +                                "enable_monitoring": True,
++                                "integration_instance": "service-1",
 +                                "oauth_client_id": "client-abc",
 +                                "oauth_client_secret": "monitor-secret",
 +                                "oauth_token_url": f"{base_url}/oauth/token",
@@ -1269,7 +1270,7 @@ index bbc6345..6f243c1 100644
  
      @staticmethod
      def test_facade_singleton_is_the_shared_api_instance() -> None:
-@@ -170,23 +190,40 @@ class TestsFlextOracleOicExtension:
+@@ -170,23 +191,49 @@ class TestsFlextOracleOicExtension:
  
      @staticmethod
      def test_monitoring_health_status_returns_status_payload(
@@ -1288,35 +1289,45 @@ index bbc6345..6f243c1 100644
 -        tm.that(result.unwrap(), has="status")
 +        tm.that(health["status"], eq=c.OracleOic.Monitoring.HealthStatus.HEALTHY.value)
 +        tm.that(seen[-1][1], eq=c.OracleOic.API.ENDPOINT_HEALTH)
-+
-+    @staticmethod
-+    def test_connection_reads_one_documented_page(
-+        monitoring_api: tuple[
-+            FlextOracleOicApi, list[tuple[str, str, str | None, str | None, bytes]]
-+        ],
-+    ) -> None:
-+        """The check lists integrations, a resource that Oracle documents."""
-+        api, seen = monitoring_api
-+        tm.ok(api.test_connection(), eq=True)
-+        tm.that(seen[-1][1], eq="/ic/api/integration/v1/integrations?offset=0&limit=1")
  
      @staticmethod
-     def test_performance_metrics_returns_metrics_payload(
+-    def test_performance_metrics_returns_metrics_payload(
 -        monitoring_api: FlextOracleOicApi,
++    def test_connection_reads_one_documented_page(
 +        monitoring_api: tuple[
 +            FlextOracleOicApi, list[tuple[str, str, str | None, str | None, bytes]]
 +        ],
      ) -> None:
 -        """Performance metrics is a total operation returning a metrics mapping."""
 -        result = monitoring_api.fetch_performance_metrics()
-+        """The metrics come from the instance, not from the zeroed baseline."""
++        """The check lists integrations, a resource that Oracle documents."""
 +        api, seen = monitoring_api
-+        metrics = tm.ok(api.fetch_performance_metrics())
++        tm.ok(api.test_connection(), eq=True)
++        tm.that(
++            seen[-1][1],
++            eq=(
++                "/ic/api/integration/v1/integrations"
++                "?integrationInstance=service-1&offset=0&limit=1"
++            ),
++        )
  
 -        tm.ok(result)
 -        tm.that(result.unwrap(), has="success_rate")
++    @staticmethod
++    def test_performance_metrics_returns_metrics_payload(
++        monitoring_api: tuple[
++            FlextOracleOicApi, list[tuple[str, str, str | None, str | None, bytes]]
++        ],
++    ) -> None:
++        """The metrics come from the instance, not from the zeroed baseline."""
++        api, seen = monitoring_api
++        metrics = tm.ok(api.fetch_performance_metrics())
++
 +        tm.that(metrics["active_integrations"], eq=3)
-+        tm.that(seen[-1][1], eq="/ic/api/integration/v1/metrics")
++        tm.that(
++            seen[-1][1],
++            eq="/ic/api/integration/v1/metrics?integrationInstance=service-1",
++        )
  
      @staticmethod
      @FlextInfraTestRunner.nodes.mark.parametrize(
