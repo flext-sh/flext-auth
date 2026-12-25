@@ -105,9 +105,7 @@ class FlextAuthSessionManager:
         for session_data in self._sessions.values():
             identity_id_value = session_data.get("identity_id")
             match identity_id_value:
-                case str() as identity_id_value_str if (
-                    identity_id_value_str == user_id
-                ):
+                case str() as identity_id_value_str if identity_id_value_str == user_id:
                     session_data["is_active"] = False
                     found = True
                 case _:
@@ -188,9 +186,7 @@ class FlextAuthSessionManager:
 
         """
         return sum(
-            1
-            for session in self._sessions.values()
-            if self._is_session_active(session)
+            1 for session in self._sessions.values() if self._is_session_active(session)
         )
 
     @staticmethod
