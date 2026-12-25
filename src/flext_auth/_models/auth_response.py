@@ -21,51 +21,13 @@ class FlextAuthModelsAuthResponse:
         """Credential validation request (immutable value object)."""
 
         username: Annotated[str, m.Field(..., description="Username")]
-        password: Annotated[str, m.Field(..., description="Password", exclude=True)]
+        password: Annotated[
+            t.SecretStr, m.Field(..., description="Password", exclude=True)
+        ]
         metadata: t.JsonMapping = m.Field(
             default_factory=lambda: MappingProxyType[str, t.JsonValue]({}),
             description="Metadata for the credential validation",
         )
-
-    # =========================================================================
-    # AUTHENTICATION RESPONSE - Generic response
-    # =========================================================================
-
-    class AuthResponse(m.Value):
-        """Generic authentication response (immutable value object)."""
-
-        success: Annotated[bool, m.Field(..., description="Authentication success")]
-        identity: t.JsonMapping = m.Field(
-            default_factory=lambda: MappingProxyType[str, t.JsonValue]({}),
-            description="Identity information for the API key",
-        )
-        token: Annotated[str, m.Field(description="Token", exclude=True)] = ""
-        message: Annotated[str, m.Field(description="Response message")] = ""
-        metadata: t.JsonMapping = m.Field(
-            default_factory=lambda: MappingProxyType[str, t.JsonValue]({}),
-            description="Metadata for the authentication response",
-        )
-
-    # =========================================================================
-    # OAUTH2 TOKEN RESPONSE - OAuth2 token exchange result
-    # =========================================================================
-
-    class OAuth2TokenResponse(m.Value):
-        """OAuth2 token response from token endpoint."""
-
-        access_token: Annotated[str, m.Field(..., description="Access token")]
-        token_type: Annotated[str, m.Field(description="Token type")] = (
-            c.Auth.JWT_DEFAULT_TOKEN_TYPE
-        )
-        expires_in: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Expiry seconds"),
-        ] = 3600
-        scope: Annotated[str, m.Field(description="Granted scope")] = ""
-        refresh_token: Annotated[
-            str,
-            m.Field(description="Refresh token", exclude=True),
-        ] = ""
 
     # =========================================================================
     # KERBEROS TICKET DATA - Kerberos ticket information
@@ -74,7 +36,7 @@ class FlextAuthModelsAuthResponse:
     class KerberosTicketData(m.Value):
         """Kerberos ticket information."""
 
-        ticket: Annotated[str, m.Field(..., description="Kerberos ticket")]
+        ticket: Annotated[str, m.Field(..., description="Kerberos ticket", repr=False)]
         principal: Annotated[str, m.Field(description="Kerberos principal")] = ""
         realm: Annotated[str, m.Field(description="Kerberos realm")] = ""
 
@@ -96,6 +58,7 @@ class FlextAuthModelsAuthResponse:
         )
         configuration: t.ConfigurationMapping | None = m.Field(
             default=None,
+            repr=False,
             description="Validated provider configuration.",
         )
         metadata: t.Port[p.Auth.ProviderMetadata] | None = m.Field(

@@ -7,8 +7,8 @@ redeclared here. Every project
 field lives inside the ``Auth`` namespace group with simple scalar types so each
 is settable via ``.env`` / env vars / params (``FLEXT_AUTH_AUTH__SECRET_KEY`` …).
 JWT/session/hashing defaults are inlined from
-``flext_auth._constants.auth_security`` (SSOT); ``secret_key`` is env-provided
-(plain ``str``, empty default) per the strict pattern.
+``flext_auth._constants.auth_security`` (SSOT); ``secret_key`` is env-provided and
+stays a ``SecretStr`` until the provider composition reads it to sign.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -140,9 +140,9 @@ class FlextAuthSettings(FlextSettings):
                     raise ValueError(msg)
                 return self
 
-        secret_key: str = m.Field(
-            default_factory=lambda: secrets.token_urlsafe(
-                FlextAuthConstantsBase.SECRET_MIN_LENGTH,
+        secret_key: t.SecretStr = m.Field(
+            default_factory=lambda: t.SecretStr(
+                secrets.token_urlsafe(FlextAuthConstantsBase.SECRET_MIN_LENGTH),
             ),
             description="JWT signing secret (env-provided; auto-generated).",
         )
@@ -175,31 +175,22 @@ class FlextAuthSettings(FlextSettings):
             m.Field(ge=4, le=31, description="Password hash rounds (bcrypt)"),
         ] = FlextAuthConstantsAuthClaims.DEFAULT_HASH_ROUNDS
 
-        @m.field_validator("secret_key", mode="before")
+        @m.field_validator("secret_key")
         @classmethod
-        def _normalize_secret_key(cls, value: str | t.SecretStr) -> str:
-            """Unwrap a t.SecretStr input and enforce the min length when set.
+        def _require_secret_key_length(cls, value: t.SecretStr) -> t.SecretStr:
+            """Enforce the minimum length when the secret is set.
 
             Returns:
-                The resulting ``str``.
+                The secret, unchanged.
 
             Raises:
                 ValueError: If secret_key must be at least 32 characters when provided.
 
             """
-            plain = (
-                value.get_secret_value() if isinstance(value, t.SecretStr) else value
-            )
-            if plain and len(plain) < (FlextAuthConstantsBase).SECRET_MIN_LENGTH:
+            if value and len(value) < FlextAuthConstantsBase.SECRET_MIN_LENGTH:
                 msg = "secret_key must be at least 32 characters when provided"
                 raise ValueError(msg)
-            return plain
-
-        @m.computed_field
-        @property
-        def auth_secret(self) -> t.SecretStr:
-            """The JWT signing secret wrapped as a t.SecretStr."""
-            return t.SecretStr(self.secret_key)
+            return value
 
         # mro-j47u: close the AuthSettings rename without a legacy alias.
         Kerberos: KerberosSettings = m.Field(

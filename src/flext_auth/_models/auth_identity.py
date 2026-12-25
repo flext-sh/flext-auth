@@ -33,7 +33,7 @@ class FlextAuthModelsAuthIdentity:
         contact: Annotated[str, m.Field(..., description="Contact info")]
         credential_hash: Annotated[
             str,
-            m.Field(description="Hashed credential", exclude=True),
+            m.Field(description="Hashed credential", exclude=True, repr=False),
         ] = ""
         full_name: Annotated[str, m.Field(description="Full name")] = ""
         is_active: Annotated[bool, m.Field(description="Active status")] = True
@@ -59,9 +59,10 @@ class FlextAuthModelsAuthIdentity:
         )
 
         # Additional attributes expected by tests
-        token: Annotated[str, m.Field(description="Associated token", exclude=True)] = (
-            ""
-        )
+        token: Annotated[
+            str,
+            m.Field(description="Associated token", exclude=True, repr=False),
+        ] = ""
         session_id: Annotated[str, m.Field(description="Session ID")] = ""
 
         @m.model_validator(mode="before")

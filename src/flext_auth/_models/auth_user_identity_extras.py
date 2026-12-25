@@ -30,7 +30,7 @@ class FlextAuthModelsAuthUserIdentityExtras:
         failed_attempts: int | None = None
         locked_until: datetime | None = None
         last_access: datetime | None = None
-        token: str | None = None
+        token: str | None = m.Field(default=None, repr=False)
         session_id: str | None = None
 
         @m.field_validator("roles", "permissions", mode="before")
