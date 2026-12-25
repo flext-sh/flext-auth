@@ -208,13 +208,13 @@ class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
             user_roles: Sequence[str] = []
         else:
             user_roles = roles
-        min_length = c.Auth.CREDENTIAL_MIN_LENGTH
-        if len(credential) < min_length:
-            return r[p.Auth.Identity].fail(
-                f"Credential must be at least {min_length} characters long",
-            )
         normalized_contact = contact.lower()
         try:
+            min_length = c.Auth.CREDENTIAL_MIN_LENGTH
+            if len(credential) < min_length:
+                return r[p.Auth.Identity].fail(
+                    f"Credential must be at least {min_length} characters long",
+                )
             request = m.Auth.AuthIdentityRequest(
                 name=name,
                 contact=normalized_contact,

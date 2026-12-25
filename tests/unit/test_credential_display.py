@@ -6,6 +6,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from typing import cast
+
 from flext_infra import FlextInfraTestRunner
 
 from tests import FlextAuth, FlextAuthJwtProvider, FlextAuthSettings, c, m, t, tm, u
@@ -152,6 +154,24 @@ class TestsFlextAuthCredentialDisplay:
         tm.fail(refused)
         tm.that(
             refused.error, eq=f"Credential must be at least {minimum} characters long"
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize("settings", [{}, {"secret_key": ""}])
+    def test_a_provider_without_a_key_is_built_and_cannot_sign(
+        settings: t.StrMapping,
+    ) -> None:
+        """No key is an explicit refusal to sign, not a construction error."""
+        tm.fail(FlextAuthJwtProvider(settings).generate_token({"sub": "u"}))
+
+    @staticmethod
+    def test_a_null_password_of_a_decoded_body_is_refused() -> None:
+        """A JSON ``null`` gives a failure, never an exception."""
+        body = u.json_mapping_adapter().validate_json('{"password": null}')
+        tm.fail(
+            FlextAuth().identity_service.create_identity(
+                "user", "u@example.com", cast("str", body["password"])
+            )
         )
 
     @staticmethod
