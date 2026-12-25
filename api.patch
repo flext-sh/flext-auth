@@ -1,5 +1,5 @@
 diff --git a/src/flext_api/_constants/api_values.py b/src/flext_api/_constants/api_values.py
-index e5a7412..0282bc0 100644
+index e5a7412..b31c577 100644
 --- a/src/flext_api/_constants/api_values.py
 +++ b/src/flext_api/_constants/api_values.py
 @@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
@@ -11,7 +11,7 @@ index e5a7412..0282bc0 100644
  from types import MappingProxyType
  from typing import ClassVar
  
-@@ -61,9 +61,23 @@ class FlextApiConstantsValues(FlextApiConstantsEnums):
+@@ -61,9 +61,27 @@ class FlextApiConstantsValues(FlextApiConstantsEnums):
      HEADER_CONTENT_TYPE: ClassVar[str] = "Content-Type"
      HEADER_AUTHORIZATION: ClassVar[str] = "Authorization"
      HEADER_ACCEPT: ClassVar[str] = "Accept"
@@ -30,6 +30,10 @@ index e5a7412..0282bc0 100644
 +        HTTPStatus.SEE_OTHER,
 +        HTTPStatus.TEMPORARY_REDIRECT,
 +        HTTPStatus.PERMANENT_REDIRECT,
++    })
++    STATUSES_WITHOUT_CONTENT: ClassVar[frozenset[int]] = frozenset({
++        HTTPStatus.NO_CONTENT,
++        HTTPStatus.NOT_MODIFIED,
 +    })
 +    REDIRECT_LIMIT_ERROR: ClassVar[str] = "redirect limit exceeded"
      DEFAULT_PORTS: ClassVar[Mapping[str, int]] = MappingProxyType({
@@ -56,10 +60,10 @@ index 976696f..d89a66d 100644
              str,
              m.Field(description="Associated request ID for tracking"),
 diff --git a/src/flext_api/_protocols/transports.py b/src/flext_api/_protocols/transports.py
-index 689b642..27e2912 100644
+index 689b642..d3553e7 100644
 --- a/src/flext_api/_protocols/transports.py
 +++ b/src/flext_api/_protocols/transports.py
-@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
+@@ -15,10 +15,19 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
  if TYPE_CHECKING:
      from collections.abc import Mapping
  
@@ -68,7 +72,24 @@ index 689b642..27e2912 100644
  
  class FlextApiProtocolsTransports:
      """FLEXT API transport protocol namespace."""
-@@ -32,6 +34,9 @@ class FlextApiProtocolsTransports:
+ 
++    @runtime_checkable
++    class HttpWireRequest(Protocol):
++        """Minimum request wire contract: how the answer was asked."""
++
++        @property
++        def method(self) -> str: ...
++
+     @runtime_checkable
+     class HttpWireResponse(Protocol):
+         """Minimum response wire contract consumed by API services."""
+@@ -29,9 +38,15 @@ class FlextApiProtocolsTransports:
+         @property
+         def headers(self) -> Mapping[str, str]: ...
+ 
++        @property
++        def request(self) -> FlextApiProtocolsTransports.HttpWireRequest: ...
++
          @property
          def status_code(self) -> int: ...
  
@@ -501,23 +522,28 @@ index 9c6d023..7e35b6a 100644
  
  __all__: MutableSequence[str] = ["FlextApiClientBaseRequest"]
 diff --git a/src/flext_api/services/_services/codec.py b/src/flext_api/services/_services/codec.py
-index 0ebde93..6f50633 100644
+index 0ebde93..ff3a171 100644
 --- a/src/flext_api/services/_services/codec.py
 +++ b/src/flext_api/services/_services/codec.py
-@@ -20,6 +20,8 @@ class FlextApiClientCodec:
+@@ -20,6 +20,10 @@ class FlextApiClientCodec:
      ) -> p.Result[t.Api.ResponseBody]:
          """Deserialize response body based on content-type.
  
-+        An answer that declares JSON and has no body has nothing to decode.
++        By RFC 9110, section 6.4.2, an answer to ``HEAD``, a 204 and a 304 have no
++        content, whatever they declare. Any other answer that declares JSON and
++        carries none breaks its own contract, and is a failure.
 +
          Returns:
              The resulting ``p.Result[t.Api.ResponseBody]``.
  
-@@ -32,6 +34,8 @@ class FlextApiClientCodec:
+@@ -32,6 +36,11 @@ class FlextApiClientCodec:
          if any(
              token in content_type for token in ("application/json", "application/vnd")
          ):
-+            if not response.content:
++            if (
++                response.request.method == c.Api.Method.HEAD
++                or response.status_code in c.Api.STATUSES_WITHOUT_CONTENT
++            ):
 +                return FlextApiClientCodec._deserialize_bytes(response)
              return FlextApiClientCodec._deserialize_json(response)
          if "text/" in content_type:
@@ -1095,23 +1121,37 @@ index 0000000..d579793
 +        tm.fail(outcome, has="timed out")
 +        tm.that(elapsed, lt=2)
 diff --git a/tests/unit/test_response_wire_content.py b/tests/unit/test_response_wire_content.py
-index ce36355..241c48a 100644
+index ce36355..48c2934 100644
 --- a/tests/unit/test_response_wire_content.py
 +++ b/tests/unit/test_response_wire_content.py
-@@ -41,6 +41,17 @@ class TestsFlextApiResponseWireContent:
+@@ -6,6 +6,8 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
++from http import HTTPStatus
++
+ from flext_infra import FlextInfraTestRunner
+ 
+ from tests import FlextApi, c, m, settings, t, tm, u
+@@ -41,6 +43,22 @@ class TestsFlextApiResponseWireContent:
          tm.ok(result.success)
          tm.that([request.url for request in seen], eq=["/extracts?pagina=2"])
  
++    @FlextInfraTestRunner.nodes.mark.parametrize("status", [200, 204, 304])
 +    @staticmethod
-+    def test_a_json_answer_without_a_body_is_an_answer() -> None:
-+        """A service that accepts a call in silence did accept it."""
-+        with u.Tests.http_server(b"") as base_url:
++    def test_only_http_decides_that_an_answer_has_no_content(status: int) -> None:
++        """A 204 and a 304 have none; a 200 that declares JSON and is empty fails."""
++        with u.Tests.http_server(b"", status=status) as base_url:
 +            api = FlextApi(
 +                runtime_settings=settings.clone(Api={"base_url": base_url}),
 +            )
-+            response = tm.ok(api.get("/"))
++            outcome = api.get("/")
 +
-+        tm.that((response.status_code, response.content), eq=(200, b""))
++        if status == HTTPStatus.OK:
++            tm.fail(outcome, has="JSON deserialization failed")
++        else:
++            response = tm.ok(outcome)
++            tm.that((response.status_code, response.content), eq=(status, b""))
 +
      @staticmethod
      def test_request_wire_preserves_a_bodyless_non_200() -> None:

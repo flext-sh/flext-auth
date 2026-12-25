@@ -53,7 +53,7 @@ index 17478da..5c486cd 100644
  ]
  description = "FLEXT Quality - Unified orchestration platform for Claude Code tooling"
 diff --git a/src/flext_quality/_constants/values.py b/src/flext_quality/_constants/values.py
-index 8ca5e34..7420db3 100644
+index 8ca5e34..ff26abd 100644
 --- a/src/flext_quality/_constants/values.py
 +++ b/src/flext_quality/_constants/values.py
 @@ -79,6 +79,44 @@ class FlextQualityConstantsValues:
@@ -73,7 +73,7 @@ index 8ca5e34..7420db3 100644
 +        "Statuses that a server without HEAD support answers to it."
 +        LINK_CODE_RE: ClassVar[t.RegexPattern] = re.compile(
 +            r"^[ \t]*(?P<fence>`{3,}|~{3,}).*?^[ \t]*(?P=fence)[`~]*[ \t]*$"
-+            r"|(?<!`)(?P<ticks>`+)(?!`)[^\n]+?(?<!`)(?P=ticks)(?!`)",
++            r"|(?<!`)(?P<ticks>`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))+?(?<!`)(?P=ticks)(?!`)",
 +            re.DOTALL | re.MULTILINE,
 +        )
 +        "Code fences, and each span of inline code."
@@ -232,17 +232,16 @@ index 35bb5ba..ae6a410 100644
              "expected_content_types": ["text/html", "text/plain", "application/json"],
              "allowed_domains": [],
 diff --git a/src/flext_quality/docs/scripts/audit.py b/src/flext_quality/docs/scripts/audit.py
-index 6529574..e2ac427 100644
+index 6529574..d2bacff 100644
 --- a/src/flext_quality/docs/scripts/audit.py
 +++ b/src/flext_quality/docs/scripts/audit.py
-@@ -17,15 +17,15 @@ from __future__ import annotations
+@@ -17,15 +17,14 @@ from __future__ import annotations
  
  from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
  from datetime import datetime, timedelta
 -from http import HTTPStatus
  from pathlib import Path
  from typing import Annotated, Final, override
-+from urllib.parse import unquote
  
 -import requests
  from flext_cli import cli
@@ -253,7 +252,7 @@ index 6529574..e2ac427 100644
  
  
  class FlextQualityDocumentationAuditor:
-@@ -110,6 +110,7 @@ class FlextQualityDocumentationAuditor:
+@@ -110,6 +109,7 @@ class FlextQualityDocumentationAuditor:
          self.audit_rules: p.Quality.AuditRulesConfig = (
              self.config_manager.resolve_audit_rules()
          )
@@ -261,7 +260,7 @@ index 6529574..e2ac427 100644
          self.style_guide: p.Quality.StyleGuideConfig = (
              self.config_manager.resolve_style_guide()
          )
-@@ -517,137 +518,85 @@ class FlextQualityDocumentationAuditor:
+@@ -517,137 +517,85 @@ class FlextQualityDocumentationAuditor:
      def check_links_and_references(self, doc_files: Sequence[Path]) -> None:
          """Check links and references for validity."""
          link_validation = self.validation_config.link_validation
@@ -362,16 +361,16 @@ index 6529574..e2ac427 100644
 +        """
 +        return str(Path(file or "").relative_to(self.project_root))
 +
-+    def _target(self, link: p.Quality.LinkRecord) -> Path:
-+        """Resolve a link of the project to the file it names.
++    def _exists(self, link: p.Quality.LinkRecord) -> bool:
++        """Tell whether a link of the project names an existing file.
 +
 +        Returns:
-+            The file; a leading separator means the project root.
++            The answer of the disk.
 +
 +        """
-+        path = unquote(link.url.partition("#")[0].partition("?")[0])
-+        base = self.project_root if path.startswith("/") else Path(link.file).parent
-+        return base / path.lstrip("/")
++        return FlextQualityLinkChecker.resolve(
++            link.url, Path(link.file), self.project_root
++        ).exists()
 +
 +    def _validate_external_links(self, links: Sequence[p.Quality.LinkRecord]) -> None:
 +        """Report the external links that their one checker finds broken."""
@@ -397,7 +396,7 @@ index 6529574..e2ac427 100644
 +    def _validate_internal_links(self, links: Sequence[p.Quality.LinkRecord]) -> None:
 +        """Validate internal links."""
 +        for link in links:
-+            if link.type == "internal" and not self._target(link).exists():
++            if link.type == "internal" and not self._exists(link):
                  self.results.issues.append({
 -                    "type": "unreachable_external_link",
 +                    "type": "broken_internal_link",
@@ -453,7 +452,7 @@ index 6529574..e2ac427 100644
 -                full_path = image_path
 -            if not full_path.exists():
 +        for link in links:
-+            if link.type == "image" and not self._target(link).exists():
++            if link.type == "image" and not self._exists(link):
                  self.results.issues.append({
                      "type": "missing_image",
                      "severity": "medium",
@@ -467,10 +466,10 @@ index 6529574..e2ac427 100644
  
      def calculate_quality_metrics(self) -> None:
 diff --git a/src/flext_quality/docs/scripts/validate.py b/src/flext_quality/docs/scripts/validate.py
-index c817889..5c5f635 100644
+index c817889..b37949a 100644
 --- a/src/flext_quality/docs/scripts/validate.py
 +++ b/src/flext_quality/docs/scripts/validate.py
-@@ -15,17 +15,15 @@ SPDX-License-Identifier: MIT
+@@ -15,17 +15,14 @@ SPDX-License-Identifier: MIT
  
  from __future__ import annotations
  
@@ -479,7 +478,6 @@ index c817889..5c5f635 100644
 -from http import HTTPStatus
  from pathlib import Path
  from typing import Final, override
-+from urllib.parse import unquote
  
 -import requests
 -from flext_api import FlextApiConstants
@@ -490,7 +488,7 @@ index c817889..5c5f635 100644
  
  
  class FlextQualityDocumentationValidator:
-@@ -38,18 +36,9 @@ class FlextQualityDocumentationValidator:
+@@ -38,18 +35,9 @@ class FlextQualityDocumentationValidator:
      class LinkValidator:
          """Advanced link validation and checking system."""
  
@@ -511,7 +509,7 @@ index c817889..5c5f635 100644
              self.results: m.Quality.LinkValidatorResults = (
                  m.Quality.LinkValidatorResults(
                      timestamp=u.now().isoformat(),
-@@ -67,292 +56,38 @@ class FlextQualityDocumentationValidator:
+@@ -67,292 +55,38 @@ class FlextQualityDocumentationValidator:
                  The resulting ``Sequence[p.Quality.LinkRecord]``.
  
              """
@@ -826,31 +824,75 @@ index c817889..5c5f635 100644
  
          def validate_internal_links(
              self,
-@@ -365,12 +100,10 @@ class FlextQualityDocumentationValidator:
+@@ -365,35 +99,14 @@ class FlextQualityDocumentationValidator:
                  The resulting ``m.Quality.LinkValidatorResults``.
  
              """
 -            internal_links = [
 -                link for link in links if link.type in {"internal", "reference"}
 -            ]
+-            doc_file_names = {str(f.relative_to(f.parents[2])) for f in doc_files}
 +            internal_links = [link for link in links if link.type == "internal"]
-             doc_file_names = {str(f.relative_to(f.parents[2])) for f in doc_files}
++            pages = {str(f.relative_to(f.parents[2])): f for f in doc_files}
              for link in internal_links:
 -                target = link.url.split("#", 1)[0]
-+                target = unquote(link.url.split("#", 1)[0])
-                 if not target:
-                     continue
-                 target_exists = target in doc_file_names
-@@ -428,7 +161,7 @@ class FlextQualityDocumentationValidator:
+-                if not target:
+-                    continue
+-                target_exists = target in doc_file_names
+-                if not target_exists:
+-                    link_file_dir = Path(link.file).parent
+-                    relative_target = (
+-                        link_file_dir / target[2:]
+-                        if target.startswith("./")
+-                        else link_file_dir.parent / target[3:]
+-                        if target.startswith("../")
+-                        else Path(target)
+-                    )
+-                    search_root = Path(link.file).parent.parent.parent
+-                    potential_targets = (
+-                        link_file_dir / target,
+-                        Path(target),
+-                        relative_target,
+-                    )
+-                    target_exists = any(
+-                        (resolved_path := search_root / potential_target).exists()
+-                        and resolved_path.suffix in {".md", ".mdx"}
+-                        for potential_target in potential_targets
+-                    )
++                page = pages[link.file]
++                target = FlextQualityLinkChecker.resolve(
++                    link.url, page, page.parents[2]
++                )
++                target_exists = target.exists()
+                 if target_exists:
+                     self.results.valid_links += 1
+                 else:
+@@ -401,7 +114,7 @@ class FlextQualityDocumentationValidator:
+                         m.Quality.LinkCheckResult.model_validate({
+                             "type": "broken_internal_link",
+                             "url": link.url,
+-                            "target": target,
++                            "target": link.url,
+                             "file": link.file,
+                             "line": link.line_number,
+                             "error": "Target file not found",
+@@ -428,12 +141,9 @@ class FlextQualityDocumentationValidator:
                  if src.startswith(("http://", "https://")):
                      self.results.valid_links += 1
                      continue
 -                image_path = Path(src)
-+                image_path = Path(unquote(src))
-                 if not image_path.is_absolute():
-                     file_dir = Path(image.file).parent
-                     full_path = (project_root / file_dir / image_path).resolve()
-@@ -872,21 +605,6 @@ class FlextQualityDocumentationValidator:
+-                if not image_path.is_absolute():
+-                    file_dir = Path(image.file).parent
+-                    full_path = (project_root / file_dir / image_path).resolve()
+-                else:
+-                    full_path = image_path
++                full_path = FlextQualityLinkChecker.resolve(
++                    src, project_root / image.file, project_root
++                )
+                 if full_path.exists():
+                     self.results.valid_links += 1
+                 else:
+@@ -872,21 +582,6 @@ class FlextQualityDocumentationValidator:
              description="Validation report output directory",
              validate_default=True,
          )
@@ -872,7 +914,7 @@ index c817889..5c5f635 100644
  
          def _execute_checks(
              self,
-@@ -897,10 +615,7 @@ class FlextQualityDocumentationValidator:
+@@ -897,10 +592,7 @@ class FlextQualityDocumentationValidator:
          ) -> bool:
              run_any = False
              if self.external_links or self.all:
@@ -884,7 +926,7 @@ index c817889..5c5f635 100644
                  run_any = True
              if self.internal_links or self.all:
                  _ = link_validator.validate_internal_links(all_links, doc_files)
-@@ -932,11 +647,7 @@ class FlextQualityDocumentationValidator:
+@@ -932,11 +624,7 @@ class FlextQualityDocumentationValidator:
  
              """
              doc_files = FlextQualityDocumentationValidator.discover_validation_files()
@@ -898,7 +940,7 @@ index c817889..5c5f635 100644
              all_links = link_validator.find_all_links(doc_files)
              if not self._execute_checks(
 diff --git a/src/flext_quality/docs/tools/link_checker.py b/src/flext_quality/docs/tools/link_checker.py
-index c605e7c..a242e0c 100644
+index c605e7c..6601f11 100644
 --- a/src/flext_quality/docs/tools/link_checker.py
 +++ b/src/flext_quality/docs/tools/link_checker.py
 @@ -1,6 +1,7 @@
@@ -919,12 +961,16 @@ index c605e7c..a242e0c 100644
  import time
  from collections.abc import Mapping, MutableSequence, Sequence
  from concurrent.futures import ThreadPoolExecutor
-+from functools import partial
- from urllib.parse import urlparse
+-from urllib.parse import urlparse
 -from urllib.robotparser import RobotFileParser
- 
+-
 -import requests
 -from aiohttp import ClientSession, ClientTimeout
+-
+-from flext_quality import c, m, p, t, u
++from functools import partial
++from urllib.parse import unquote, urlparse
++
 +from flext_api import (
 +    FlextApi,
 +    FlextApiConstants,
@@ -932,8 +978,7 @@ index c605e7c..a242e0c 100644
 +    FlextApiProtocols,
 +    settings as api_settings,
 +)
- 
--from flext_quality import c, m, p, t, u
++
 +from flext_quality import c, m, p, r, t, u
  from flext_quality.docs.core import FlextQualityConfigManager
  
@@ -946,7 +991,7 @@ index c605e7c..a242e0c 100644
          self.results: m.Quality.LinkValidatorResults = m.Quality.LinkValidatorResults(
              timestamp=u.now().isoformat(),
              performance=m.Quality.LinkPerformanceMetrics(),
-@@ -54,287 +58,197 @@ class FlextQualityLinkChecker:
+@@ -54,287 +58,213 @@ class FlextQualityLinkChecker:
  
          """
          all_links: MutableSequence[p.Quality.LinkRecord] = []
@@ -976,6 +1021,9 @@ index c605e7c..a242e0c 100644
 -
 -            ref_links = u.Quality.compile_pattern(r"\[([^\]]+)\]\[([^\]]+)\]").findall(
 -                content,
+-            )
+-            ref_defs = u.Quality.compile_pattern(r"\[([^\]]+)\]:\s*([^\s]+)").findall(
+-                content,
 +                continue
 +            # Code shows a link and is none; its lines still count.
 +            content = c.Quality.LINK_CODE_RE.sub(
@@ -986,9 +1034,6 @@ index c605e7c..a242e0c 100644
 +                ),
 +                read.value,
              )
--            ref_defs = u.Quality.compile_pattern(r"\[([^\]]+)\]:\s*([^\s]+)").findall(
--                content,
--            )
 -
 -            ref_dict: Mapping[str, str] = dict(ref_defs)
 -            for text, ref in ref_links:
@@ -1037,52 +1082,43 @@ index c605e7c..a242e0c 100644
      @staticmethod
 -    def _classify_link(url: str) -> str:
 -        """Classify link type based on URL.
-+    def _classify_link(url: str, *, image: bool = False) -> str:
-+        """Name the kind of a link by its address.
-+
-+        Args:
-+            url: Address of the link.
-+            image: Whether the document shows it as a picture.
- 
-         Returns:
+-
+-        Returns:
 -            The resulting ``str``.
-+            ``external``, ``contact``, ``anchor``, ``image`` or ``internal``.
- 
-         """
+-
+-        """
 -        if url.startswith(("http://", "https://")):
-+        scheme = url.partition(":")[0].lower() if ":" in url.partition("/")[0] else ""
-+        if scheme in {"http", "https"}:
-             return "external"
-+        if scheme or url.startswith("//"):
-+            return "contact"
-         if url.startswith("#"):
-             return "anchor"
+-            return "external"
+-        if url.startswith("#"):
+-            return "anchor"
 -        if url.startswith(("mailto:", "tel:")):
 -            return "contact"
 -        if url.endswith((".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")):
-+        if image or url.endswith((".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")):
-             return "image"
-         return "internal"
- 
+-            return "image"
+-        return "internal"
+-
 -    async def check_link_async(
 -        self,
 -        url: str,
 -        context: t.JsonMapping | None = None,
 -    ) -> p.Quality.LinkCheckResult:
 -        """Check one link and propagate the first transport failure.
--
--        Args:
++    def resolve(url: str, page: pathlib.Path, root: pathlib.Path) -> pathlib.Path:
++        """Name the file that a link of a page addresses.
+ 
+         Args:
 -            url: URL checked for reachability.
 -            context: Optional link record metadata attached to the result.
-+    def _client(self) -> FlextApi:
-+        """Build the client that follows the declared link policy.
++            url: Address as written; its query and its heading are not the file.
++            page: Page that holds the link.
++            root: Directory that a leading separator means.
  
          Returns:
 -            The resulting ``m.Quality.LinkCheckResult``.
 -
 -        Raises:
 -            RuntimeError: If Link checker session is not initialized.
-+            The client; it sends no credential and names itself to each server.
++            The file, whether it exists or not.
  
          """
 -        start_time = time.time()
@@ -1107,46 +1143,43 @@ index c605e7c..a242e0c 100644
 -                final_url=str(response.url),
 -                content_type=response.headers.get("content-type", ""),
 -                context=context or {},
-+        limits = self.settings
-+        return FlextApi(
-+            runtime_settings=api_settings.clone(
-+                Api={
-+                    "base_url": "",
-+                    "default_headers": {"User-Agent": limits.user_agent},
-+                    "max_redirects": (
-+                        limits.max_redirects if limits.follow_redirects else 0
-+                    ),
-+                    "timeout": limits.timeout,
-+                }
-             )
+-            )
 -            self.results.performance.slowest_response = max(
 -                self.results.performance.slowest_response,
 -                response_time,
 -            )
 -            return result
--
++        path = unquote(url.partition("#")[0].partition("?")[0])
++        return (root if path.startswith("/") else page.parent) / path.lstrip("/")
+ 
 -    def check_link_sync(
 -        self,
 -        url: str,
 -        context: t.JsonMapping | None = None,
 -    ) -> p.Quality.LinkCheckResult:
 -        """Check a link once and propagate the first transport failure.
--
--        Args:
++    @staticmethod
++    def _classify_link(url: str, *, image: bool = False) -> str:
++        """Name the kind of a link by its address.
+ 
+         Args:
 -            url: URL checked for reachability.
 -            context: Optional link record metadata attached to the result.
--
--        Returns:
++            url: Address of the link.
++            image: Whether the document shows it as a picture.
+ 
+         Returns:
 -            The resulting ``m.Quality.LinkCheckResult``.
--
--        """
++            ``external``, ``contact``, ``anchor``, ``image`` or ``internal``.
+ 
+         """
 -        start_time = time.time()
 -        response = requests.head(
 -            url,
 -            timeout=self.settings.timeout,
 -            headers={"User-Agent": self.settings.user_agent},
 -            allow_redirects=self.settings.follow_redirects,
-         )
+-        )
 -        response_time = time.time() - start_time
 -        result = m.Quality.LinkCheckResult(
 -            url=url,
@@ -1163,6 +1196,16 @@ index c605e7c..a242e0c 100644
 -            response_time,
 -        )
 -        return result
++        scheme = url.partition(":")[0].lower() if ":" in url.partition("/")[0] else ""
++        if scheme in {"http", "https"}:
++            return "external"
++        if scheme or url.startswith("//"):
++            return "contact"
++        if url.startswith("#"):
++            return "anchor"
++        if image or url.endswith((".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")):
++            return "image"
++        return "internal"
  
 -    def _record_batch_performance(
 -        self,
@@ -1170,6 +1213,44 @@ index c605e7c..a242e0c 100644
 -        start_time: float,
 -    ) -> Sequence[p.Quality.LinkCheckResult]:
 -        """Record batch timing metrics and return the results unchanged.
++    def _client(self) -> FlextApi:
++        """Build the client that follows the declared link policy.
+ 
+         Returns:
+-            The resulting ``Sequence[p.Quality.LinkCheckResult]``.
++            The client; it sends no credential and names itself to each server.
+ 
+         """
+-        self.results.performance.total_time = time.time() - start_time
+-        valid_times: Sequence[float] = [
+-            r.response_time for r in results if r.response_time is not None and r.valid
+-        ]
+-        if valid_times:
+-            self.results.performance.average_response_time = sum(valid_times) / len(
+-                valid_times,
++        limits = self.settings
++        return FlextApi(
++            runtime_settings=api_settings.clone(
++                Api={
++                    "base_url": "",
++                    "default_headers": {"User-Agent": limits.user_agent},
++                    "max_redirects": (
++                        limits.max_redirects if limits.follow_redirects else 0
++                    ),
++                    "timeout": limits.timeout,
++                }
+             )
+-        return results
+-
+-    async def check_links_batch_async(
+-        self,
+-        links: Sequence[p.Quality.LinkRecord],
+-    ) -> Sequence[p.Quality.LinkCheckResult]:
+-        """Check multiple links asynchronously.
++        )
+ 
+-        Args:
+-            links: Link records checked concurrently.
 +    @staticmethod
 +    def _ask(
 +        api: FlextApi,
@@ -1183,37 +1264,15 @@ index c605e7c..a242e0c 100644
 +            The answer as received, or why the address cannot be asked.
  
          """
--        self.results.performance.total_time = time.time() - start_time
--        valid_times: Sequence[float] = [
--            r.response_time for r in results if r.response_time is not None and r.valid
--        ]
--        if valid_times:
--            self.results.performance.average_response_time = sum(valid_times) / len(
--                valid_times,
-+        return (
-+            r[FlextApiProtocols.Api.HttpRequest]
-+            .from_validation(
-+                {"method": method, "url": link.url}, FlextApiModels.Api.HttpRequest
-             )
--        return results
--
--    async def check_links_batch_async(
--        self,
--        links: Sequence[p.Quality.LinkRecord],
--    ) -> Sequence[p.Quality.LinkCheckResult]:
--        """Check multiple links asynchronously.
--
--        Args:
--            links: Link records checked concurrently.
--
--        Returns:
--            The resulting ``Sequence[p.Quality.LinkCheckResult]``.
--
--        """
 -        start_time = time.time()
 -
 -        semaphore = asyncio.Semaphore(
 -            self.validation_config.validation.max_concurrent_requests,
++        return (
++            r[FlextApiProtocols.Api.HttpRequest]
++            .from_validation(
++                {"method": method, "url": link.url}, FlextApiModels.Api.HttpRequest
++            )
 +            .flat_map(api.client.request_wire)
          )
  
@@ -1224,15 +1283,15 @@ index c605e7c..a242e0c 100644
 -                url = link_info.url
 -                context = link_info.context
 -                return await self.check_link_async(url, context)
+-
+-        tasks = [check_with_semaphore(link) for link in links]
+-
+-        results = await asyncio.gather(*tasks)
 +    def _check_link(
 +        self, api: FlextApi, link: p.Quality.LinkRecord
 +    ) -> m.Quality.LinkCheckResult:
 +        """Check one link.
  
--        tasks = [check_with_semaphore(link) for link in links]
--
--        results = await asyncio.gather(*tasks)
--
 -        return self._record_batch_performance(results, start_time)
 -
 -    def check_links_batch_sync(
@@ -1378,7 +1437,7 @@ index c605e7c..a242e0c 100644
      def validate_github_links(
          self,
          links: Sequence[t.JsonMapping],
-@@ -421,40 +335,40 @@ class FlextQualityLinkChecker:
+@@ -421,40 +351,40 @@ class FlextQualityLinkChecker:
              The resulting ``str``.
  
          """
@@ -1432,7 +1491,7 @@ index c605e7c..a242e0c 100644
                  report += f"- {warning.url}: {warning.warning}\n"
  
          return report
-@@ -483,25 +397,7 @@ Broken Links:
+@@ -483,25 +413,7 @@ Broken Links:
          return filepath
  
      @staticmethod
@@ -1459,7 +1518,7 @@ index c605e7c..a242e0c 100644
          """Run the example validation without leaking module-level test data."""
          test_links: Sequence[p.Quality.LinkRecord] = [
              m.Quality.LinkRecord(
-@@ -527,7 +423,7 @@ Broken Links:
+@@ -527,7 +439,7 @@ Broken Links:
              ),
          ]
          checker = FlextQualityLinkChecker()
@@ -1468,7 +1527,7 @@ index c605e7c..a242e0c 100644
          checker.save_report()
  
      @staticmethod
-@@ -538,7 +434,7 @@ Broken Links:
+@@ -538,7 +450,7 @@ Broken Links:
              The resulting ``int``.
  
          """
@@ -1479,10 +1538,10 @@ index c605e7c..a242e0c 100644
  
 diff --git a/tests/unit/test_docs_link_checker.py b/tests/unit/test_docs_link_checker.py
 new file mode 100644
-index 0000000..6f5efde
+index 0000000..bad9d47
 --- /dev/null
 +++ b/tests/unit/test_docs_link_checker.py
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,271 @@
 +"""Contract of the one outbound link checker, read on real loopback servers.
 +
 +Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -1656,6 +1715,7 @@ index 0000000..6f5efde
 +            "[ref]: r.md\n"
 +            "[![CI][img]][ref] [t][^1] [cdn](//cdn.x/a)\n[img]: i.svg\n[^1]: note\n"
 +            "Use `foo` see [x\\[\\]](x.md) and `bar`, [`b`](y.md)\n"
++            "see `two\nlines` then [z](z.md) and `end`\n"
 +            "[mail](mailto:a@x.test) [up](HTTPS://X.test) [here](#a)\n",
 +            encoding="utf-8",
 +        )
@@ -1675,11 +1735,26 @@ index 0000000..6f5efde
 +                (9, "internal", "r.md"),
 +                (12, "internal", "x.md"),
 +                (12, "internal", "y.md"),
-+                (13, "anchor", "#a"),
-+                (13, "contact", "mailto:a@x.test"),
-+                (13, "external", "HTTPS://X.test"),
++                (14, "internal", "z.md"),
++                (15, "anchor", "#a"),
++                (15, "contact", "mailto:a@x.test"),
++                (15, "external", "HTTPS://X.test"),
 +            ],
 +        )
++
++    @staticmethod
++    def test_the_validator_resolves_an_encoded_address(tmp_path: Path) -> None:
++        """A space, a query and a heading belong to the address, not to the file."""
++        docs = tmp_path / "project" / "docs"
++        docs.mkdir(parents=True)
++        page = docs / "guide.md"
++        page.write_text("![i](a%20b.png) [q](guide.md?plain=1#top)\n", "utf-8")
++        (docs / "a b.png").write_bytes(b"")
++        validator = FlextQualityDocumentationValidator.LinkValidator()
++        links = validator.find_all_links([page])
++        _ = validator.validate_images(links, tmp_path)
++        results = validator.validate_internal_links(links, [page])
++        tm.that((results.valid_links, results.broken_links), eq=(2, 0))
 +
 +    @staticmethod
 +    def test_a_file_that_cannot_be_read_is_reported(tmp_path: Path) -> None:

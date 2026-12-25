@@ -1081,7 +1081,7 @@ index 7f097f8..0000000
 -
 -__all__: list[str] = ["FlextOracleOicUtilitiesOracleOic"]
 diff --git a/src/flext_oracle_oic/api.py b/src/flext_oracle_oic/api.py
-index 70eaa57..3c85e9b 100644
+index 70eaa57..fa528e1 100644
 --- a/src/flext_oracle_oic/api.py
 +++ b/src/flext_oracle_oic/api.py
 @@ -29,12 +29,9 @@ class FlextOracleOicApi(FlextOracleOicService):
@@ -1100,7 +1100,7 @@ index 70eaa57..3c85e9b 100644
      """
  
      def __init__(self, settings: FlextOracleOicSettings | None = None) -> None:
-@@ -98,42 +95,6 @@ class FlextOracleOicApi(FlextOracleOicService):
+@@ -98,56 +95,20 @@ class FlextOracleOicApi(FlextOracleOicService):
          """
          return self._service.execute(**kwargs)
  
@@ -1143,7 +1143,11 @@ index 70eaa57..3c85e9b 100644
      @override
      def execute_scheduled_orchestration(
          self,
-@@ -144,7 +105,7 @@ class FlextOracleOicApi(FlextOracleOicService):
+         integration_id: str,
+         schedule_config: t.JsonMapping,
+-    ) -> p.Result[t.JsonMapping]:
++    ) -> p.Result[bool]:
+         """Execute the scheduled orchestration pattern.
  
          Args:
              integration_id: The integration identifier.
@@ -1151,7 +1155,11 @@ index 70eaa57..3c85e9b 100644
 +            schedule_config: Fields of the schedule job, such as ``parameters``.
  
          Returns:
-             Result wrapping the scheduled orchestration execution output.
+-            Result wrapping the scheduled orchestration execution output.
++            Result holding ``True`` when the service accepts the run.
+ 
+         """
+         return self._service.execute_scheduled_orchestration(
 @@ -189,21 +150,10 @@ class FlextOracleOicApi(FlextOracleOicService):
  
          """
@@ -1342,7 +1350,7 @@ index bc2f2ca..fe835e1 100644
  
  __all__: list[str] = ["FlextOracleOicModelsConfig"]
 diff --git a/src/flext_oracle_oic/ext_client.py b/src/flext_oracle_oic/ext_client.py
-index fc43aae..ee4fde5 100644
+index fc43aae..078ace7 100644
 --- a/src/flext_oracle_oic/ext_client.py
 +++ b/src/flext_oracle_oic/ext_client.py
 @@ -14,6 +14,7 @@ from __future__ import annotations
@@ -1501,7 +1509,67 @@ index fc43aae..ee4fde5 100644
          )
  
      def fetch_lookups(
-@@ -424,24 +322,37 @@ class FlextOracleOicClient:
+@@ -316,28 +214,42 @@ class FlextOracleOicClient:
+         Returns:
+             The response of any status, or the credential or transport failure.
+ 
++        """
++        return (
++            self
++            ._prepare(method, endpoint, json, request_kwargs)
++            .flat_map(self._api.request)
++            .map_error(lambda error: f"Request failed: {error}")
++        )
++
++    def _prepare(
++        self,
++        method: str,
++        endpoint: str,
++        json: t.JsonMapping | None = None,
++        request_kwargs: t.Api.RequestKwargs | None = None,
++    ) -> p.Result[p.Api.HttpRequest]:
++        """Name the service instance and validate one request.
++
++        Returns:
++            The request, or the reason why it is not one.
++
+         """
+         options = request_kwargs or {}
+         instance = self.connection_config.integration_instance
+         scoped = {"integrationInstance": instance} if instance else {}
+-        return (
+-            u.Api.RequestUtils
+-            .extract_query_params(request_kwargs)
+-            .flat_map(
+-                lambda params: r[p.Api.HttpRequest].from_validation(
+-                    {
+-                        "method": method.upper(),
+-                        "url": endpoint,
+-                        "body": json,
+-                        "headers": options.get("headers") or {},
+-                        "query_params": {**scoped, **params},
+-                        "timeout": options.get("timeout"),
+-                    },
+-                    m.Api.HttpRequest,
+-                )
++        return u.Api.RequestUtils.extract_query_params(request_kwargs).flat_map(
++            lambda params: r[p.Api.HttpRequest].from_validation(
++                {
++                    "method": method.upper(),
++                    "url": endpoint,
++                    "body": json,
++                    "headers": options.get("headers") or {},
++                    "query_params": {**scoped, **params},
++                    "timeout": options.get("timeout"),
++                },
++                m.Api.HttpRequest,
+             )
+-            .flat_map(self._api.request)
+-            .map_error(lambda error: f"Request failed: {error}")
+         )
+ 
+     def paginate_request(
+@@ -424,24 +336,78 @@ class FlextOracleOicClient:
              previous = page.items
              offset += len(page.items)
  
@@ -1511,7 +1579,6 @@ index fc43aae..ee4fde5 100644
 +        method: str,
          integration_id: str,
 -        integration_data: t.JsonMapping,
-+        resource: str = "",
 +        json: t.JsonMapping | None = None,
 +        headers: t.StrMapping | None = None,
      ) -> p.Result[t.JsonMapping]:
@@ -1524,36 +1591,78 @@ index fc43aae..ee4fde5 100644
 +            method: HTTP method name.
 +            integration_id: Composite identifier, ``CODE|01.00.0000``; the
 +                separator is encoded here.
-+            resource: Path below the integration, or nothing for itself.
 +            json: Optional JSON payload.
 +            headers: Optional headers of this request.
++
++        Returns:
++            Result wrapping the parsed OIC response payload or an HTTP failure. An
++            identifier that would address another resource is refused.
++
++        """
++        return self._integration_path(integration_id).flat_map(
++            lambda path: self.make_request(
++                method, path, json=json, request_kwargs={"headers": dict(headers or {})}
++            )
++        )
++
++    def submit_integration(
++        self,
++        method: str,
++        integration_id: str,
++        resource: str = "",
++        json: t.JsonMapping | None = None,
++    ) -> p.Result[bool]:
++        """Ask for an operation that Oracle answers with a status and no document.
++
++        Args:
++            method: HTTP method name.
++            integration_id: Composite identifier, ``CODE|01.00.0000``.
++            resource: Path below the integration, or nothing for itself.
++            json: Optional JSON payload.
++
++        Returns:
++            Result holding ``True`` for a 2xx status, or the reason of the refusal.
++
++        """
++        return (
++            self
++            ._integration_path(integration_id)
++            .flat_map(lambda path: self._prepare(method, f"{path}{resource}", json))
++            .flat_map(self._api.client.request_wire)
++            .map_error(lambda error: f"Request failed: {error}")
++            .flat_map(
++                lambda answer: (
++                    r[bool].ok(value=True)
++                    if HTTPStatus.OK <= answer.status_code < HTTPStatus.MULTIPLE_CHOICES
++                    else r[bool].fail(f"OIC HTTP error: {answer.status_code}")
++                )
++            )
++        )
++
++    @staticmethod
++    def _integration_path(integration_id: str) -> p.Result[str]:
++        """Address one integration version.
  
          Returns:
 -            Result wrapping the updated integration payload.
-+            Result wrapping the parsed OIC response payload or an HTTP failure. An
-+            identifier that would address another resource is refused.
++            The path, or the refusal of an identifier that names another resource.
  
          """
 -        endpoint = f"/integrations/{integration_id}"
 -        json_data = u.json_dict_adapter().validate_python(integration_data)
 -        return self.make_request(c.OracleOic.API.Method.PUT, endpoint, json=json_data)
-+        if not integration_id.strip("."):
-+            return r[t.JsonMapping].fail("The integration identifier is empty")
-+        return self.make_request(
-+            method,
-+            f"/integrations/{quote(integration_id, safe='')}{resource}",
-+            json=json,
-+            request_kwargs={"headers": dict(headers or {})},
-+        )
++        if not integration_id.strip(" ."):
++            return r[str].fail("The integration identifier is empty")
++        return r[str].ok(f"/integrations/{quote(integration_id, safe='')}")
  
      @staticmethod
      def _parse_api_response(
-@@ -458,7 +369,7 @@ class FlextOracleOicClient:
+@@ -458,7 +424,7 @@ class FlextOracleOicClient:
          """
          if response.error or response.status_code >= HTTPStatus.MULTIPLE_CHOICES:
              return r[t.JsonMapping].fail(f"OIC HTTP error: {response.status_code}")
 -        if response.status_code == HTTPStatus.NO_CONTENT and not response.content:
-+        if not response.content:
++        if response.status_code == HTTPStatus.NO_CONTENT:
              return r[t.JsonMapping].ok({"raw_content": ""})
          body = response.body
          if isinstance(body, Mapping):
@@ -1671,7 +1780,7 @@ index 73e94de..b487d32 100644
      """
  
 diff --git a/src/flext_oracle_oic/services/integration_crud.py b/src/flext_oracle_oic/services/integration_crud.py
-index 93fd2b0..e79f672 100644
+index 93fd2b0..2f73e9b 100644
 --- a/src/flext_oracle_oic/services/integration_crud.py
 +++ b/src/flext_oracle_oic/services/integration_crud.py
 @@ -1,4 +1,4 @@
@@ -1770,7 +1879,7 @@ index 93fd2b0..e79f672 100644
 -        if not integration_data:
 +        if integration_result.failure:
 +            return r[p.OracleOic.OICIntegrationInfo].from_failure(integration_result)
-+        if "id" not in integration_result.value:
++        if not integration_result.value.get("id"):
              return r[p.OracleOic.OICIntegrationInfo].fail(
 -                f"Integration {integration_id} not found",
 +                "The answer describes no integration"
@@ -1840,18 +1949,28 @@ index 93fd2b0..e79f672 100644
      def _delete_integration_impl(self, integration_id: str) -> p.Result[bool]:
          """Core implementation for delete_integration.
  
-@@ -208,7 +96,9 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
-         if client_result.failure:
-             return r[bool].from_failure(client_result)
-         client = client_result.value
+@@ -204,15 +92,11 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+             Result holding ``True`` when the delete request succeeds.
+ 
+         """
+-        client_result = self._get_client_or_fail()
+-        if client_result.failure:
+-            return r[bool].from_failure(client_result)
+-        client = client_result.value
 -        delete_result = client.make_request("DELETE", f"/integrations/{integration_id}")
-+        delete_result = client.request_integration(
-+            c.OracleOic.API.Method.DELETE, integration_id
+-        if delete_result.failure:
+-            error_msg = delete_result.error or "Failed to delete integration"
+-            return r[bool].fail(error_msg)
+-        return r[bool].ok(value=True)
++        return self._get_client_or_fail().flat_map(
++            lambda client: client.submit_integration(
++                c.OracleOic.API.Method.DELETE, integration_id
++            )
 +        )
-         if delete_result.failure:
-             error_msg = delete_result.error or "Failed to delete integration"
-             return r[bool].fail(error_msg)
-@@ -230,59 +120,11 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+ 
+     def delete_integration(self, integration_id: str) -> p.Result[bool]:
+         """Delete an Oracle OIC integration.
+@@ -230,59 +114,11 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
              self.logger.exception("Failed to delete integration %s", integration_id)
              return r[bool].fail_op("Integration deletion", e)
  
@@ -1911,7 +2030,7 @@ index 93fd2b0..e79f672 100644
          Returns:
              Result wrapping the connection information list.
  
-@@ -294,7 +136,6 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+@@ -294,7 +130,6 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
              )
          client = client_result.value
          connections_result = client.fetch_connections(
@@ -1919,7 +2038,7 @@ index 93fd2b0..e79f672 100644
              page_size=c.DEFAULT_PAGE_SIZE,
          )
          if connections_result.failure:
-@@ -319,20 +160,15 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+@@ -319,20 +154,15 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
  
      def list_connections(
          self,
@@ -1942,7 +2061,7 @@ index 93fd2b0..e79f672 100644
              self.logger.exception("Failed to list connections")
              return r[Sequence[p.OracleOic.OICConnectionInfo]].fail_op(
 diff --git a/src/flext_oracle_oic/services/integration_lifecycle.py b/src/flext_oracle_oic/services/integration_lifecycle.py
-index 2b19d1e..1c549a3 100644
+index 2b19d1e..aafa018 100644
 --- a/src/flext_oracle_oic/services/integration_lifecycle.py
 +++ b/src/flext_oracle_oic/services/integration_lifecycle.py
 @@ -1,4 +1,4 @@
@@ -2046,7 +2165,7 @@ index 2b19d1e..1c549a3 100644
 +
 +    def execute_scheduled_orchestration(
 +        self, integration_id: str, schedule_config: t.JsonMapping
-+    ) -> p.Result[t.JsonMapping]:
++    ) -> p.Result[bool]:
 +        """Run a scheduled integration now.
 +
 +        Args:
@@ -2054,11 +2173,11 @@ index 2b19d1e..1c549a3 100644
 +            schedule_config: Fields of the schedule job, such as ``parameters``.
 +
 +        Returns:
-+            Result wrapping the answer of the service.
++            Result holding ``True`` when the service accepts the run.
 +
 +        """
 +        return self._get_client().flat_map(
-+            lambda client: client.request_integration(
++            lambda client: client.submit_integration(
 +                c.OracleOic.API.Method.POST,
 +                integration_id,
 +                "/schedule/jobs",
@@ -2756,7 +2875,7 @@ index 80a87f0..8bce31a 100644
  
      @staticmethod
 diff --git a/tests/unit/test_extension.py b/tests/unit/test_extension.py
-index 275fbb3..a3a10b8 100644
+index 275fbb3..6ccb304 100644
 --- a/tests/unit/test_extension.py
 +++ b/tests/unit/test_extension.py
 @@ -12,7 +12,11 @@ SPDX-License-Identifier: MIT
@@ -2883,7 +3002,7 @@ index 275fbb3..a3a10b8 100644
          tm.that(
              seen[-1][1],
              eq=(
-@@ -220,21 +202,109 @@ class TestsFlextOracleOicExtension:
+@@ -220,21 +202,110 @@ class TestsFlextOracleOicExtension:
          )
  
      @staticmethod
@@ -2941,7 +3060,7 @@ index 275fbb3..a3a10b8 100644
          )
  
 +    @staticmethod
-+    @FlextInfraTestRunner.nodes.mark.parametrize("identifier", ["", ".", ".."])
++    @FlextInfraTestRunner.nodes.mark.parametrize("identifier", ["", " ", ".", ".."])
 +    def test_an_identifier_never_addresses_the_collection(
 +        settings: FlextOracleOicSettings, identifier: str
 +    ) -> None:
@@ -2964,14 +3083,14 @@ index 275fbb3..a3a10b8 100644
 +            tm.that(tm.ok(api.list_connections())[0].adapter_type, eq="rest")
 +
 +    @staticmethod
-+    def test_a_failed_activation_is_a_failure() -> None:
-+        """The peer accepts the request and reports that the activation failed."""
++    def test_each_operation_reads_its_documented_answer() -> None:
++        """Oracle documents a body for a status change, and none for a run."""
 +
 +        class Handler(BaseHTTPRequestHandler):
 +            """Issuer and service in one peer."""
 +
 +            def do_POST(self) -> None:
-+                """Issue a token, fail one activation, accept the other in silence."""
++                """Issue a token, fail one activation, leave the rest empty."""
 +                body = self.rfile.read(int(self.headers["content-length"]))
 +                token = {"access_token": "a", "token_type": "Bearer", "expires_in": 60}
 +                failed = {"id": "x", "status": "FAILEDACTIVATION"}
@@ -2998,12 +3117,13 @@ index 275fbb3..a3a10b8 100644
 +                })
 +            )
 +            tm.fail(api.activate_integration("x"), has="failed activation")
-+            tm.ok(api.deactivate_integration("x"))
++            tm.fail(api.deactivate_integration("x"), has="JSON deserialization failed")
++            tm.ok(api.execute_scheduled_orchestration("x", {}), eq=True)
 +
      @staticmethod
      @FlextInfraTestRunner.nodes.mark.parametrize(
          c.ContextScope.OPERATION,
-@@ -243,8 +313,6 @@ class TestsFlextOracleOicExtension:
+@@ -243,8 +314,6 @@ class TestsFlextOracleOicExtension:
              "connect",
              "list",
              "execute",
