@@ -8,31 +8,44 @@ from __future__ import annotations
 
 from collections.abc import MutableMapping
 from datetime import UTC, datetime
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from flext_api import u
 
-from flext_auth import FlextAuthSettings, p, t
 from flext_auth._utilities._managers import FlextAuthUserManagerCreate
+
+if TYPE_CHECKING:
+    from flext_auth import FlextAuthSettings, p, t
+
+
+class FlextAuthUserManager(FlextAuthUserManagerCreate):
+    """User management business logic."""
+
+    config: FlextAuthSettings
+    logger: p.Logger
+    _users: MutableMapping[str, t.Auth.ManagersUserData]
+    _DATETIME_ADAPTER: ClassVar[u.type_adapter[datetime]] = u.type_adapter(datetime)
+    _MIN_DATETIME: ClassVar[datetime] = datetime.min.replace(tzinfo=UTC)
+
+    def __init__(self) -> None:
+        """Initialize user manager with configuration."""
+        super().__init__()
+        self.logger = u.fetch_logger(__name__)
+        self._users = {}
 
 
 class FlextAuthUserManagers:
-    """Namespace for auth user managers."""
+    """Operation that composes the user manager."""
 
-    class FlextAuthUserManager(FlextAuthUserManagerCreate):
-        """User management business logic."""
+    @staticmethod
+    def user_manager() -> p.Auth.IdentityManager:
+        """Compose an empty user manager.
 
-        config: FlextAuthSettings
-        logger: p.Logger
-        _users: MutableMapping[str, t.Auth.ManagersUserData]
-        _DATETIME_ADAPTER: ClassVar[u.type_adapter[datetime]] = u.type_adapter(datetime)
-        _MIN_DATETIME: ClassVar[datetime] = datetime.min.replace(tzinfo=UTC)
+        Returns:
+            A new manager; each composition owns its own store.
 
-        def __init__(self) -> None:
-            """Initialize user manager with configuration."""
-            super().__init__()
-            self.logger = u.fetch_logger(__name__)
-            self._users = {}
+        """
+        return FlextAuthUserManager()
 
 
 __all__: list[str] = ["FlextAuthUserManagers"]

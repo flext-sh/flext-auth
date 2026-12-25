@@ -13,23 +13,20 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 
-from flext_auth import FlextAuth, FlextAuthSettings
-from tests import c, p, tm
+from tests import FlextAuth, FlextAuthSettings, c, p, tm
 
 
 class TestsFlextAuthApi:
     """Public-contract behavior of the FlextAuth API facade."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "reset_auth_singleton"
-    )
+    pytestmark = FlextInfraTestRunner.nodes.mark.usefixtures("reset_auth_singleton")
 
     @staticmethod
-    def test_quick_start_exposes_public_service_properties() -> None:
-        """quick_start yields a facade whose public services are available."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+    def test_facade_exposes_public_service_properties() -> None:
+        """The constructor yields a facade whose public services are available."""
+        auth = FlextAuth()
 
         tm.that(auth.identity_service, is_=p.Auth.IdentityService)
         tm.that(auth.session_service, is_=p.Auth.SessionService)
@@ -61,7 +58,7 @@ class TestsFlextAuthApi:
     @staticmethod
     def test_list_providers_exposes_the_registered_names() -> None:
         """The public sequence names providers reachable through the same facade."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
 
         providers = auth.list_providers()
 
@@ -73,7 +70,7 @@ class TestsFlextAuthApi:
     @staticmethod
     def test_register_user_succeeds_and_returns_identity() -> None:
         """Registering a valid user succeeds and returns the new identity."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
 
         result = auth.register_user("validuser", "user@example.com", c.TEST_CREDENTIAL)
 
@@ -85,7 +82,7 @@ class TestsFlextAuthApi:
     @staticmethod
     def test_register_user_normalizes_email_to_lowercase() -> None:
         """Email contact is normalized to lowercase on the returned identity."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
 
         result = auth.register_user("mixeduser", "MixED@Example.COM", c.TEST_CREDENTIAL)
 
@@ -93,7 +90,7 @@ class TestsFlextAuthApi:
         tm.that(result.value.contact, eq="mixed@example.com")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("roles", "role"),
         [(None, c.ContextScope.USER), (["admin"], None), (None, None)],
     )
@@ -102,7 +99,7 @@ class TestsFlextAuthApi:
         role: str | None,
     ) -> None:
         """Registration succeeds whether role, roles, or neither is provided."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
 
         result = auth.register_user(
             "roleuser",
@@ -117,7 +114,7 @@ class TestsFlextAuthApi:
     @staticmethod
     def test_register_user_rejects_too_short_username() -> None:
         """A username below the minimum length fails with an error message."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
 
         result = auth.register_user("ab", "short@example.com", c.TEST_CREDENTIAL)
 
@@ -127,7 +124,7 @@ class TestsFlextAuthApi:
     @staticmethod
     def test_register_user_rejects_weak_password() -> None:
         """A password that is too short fails validation with an error."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
 
         result = auth.register_user("weakuser", "weak@example.com", "weak")
 
@@ -142,7 +139,7 @@ class TestsFlextAuthApi:
     @staticmethod
     def test_register_user_rejects_duplicate_username() -> None:
         """Registering an already-taken username fails; the first one wins."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
 
         first = auth.register_user("dupuser", "dup1@example.com", c.TEST_CREDENTIAL)
         second = auth.register_user("dupuser", "dup2@example.com", c.TEST_CREDENTIAL)
@@ -154,7 +151,7 @@ class TestsFlextAuthApi:
     @staticmethod
     def test_authenticate_with_valid_credentials_returns_identity() -> None:
         """Authenticating a registered user with the right password succeeds."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         auth.register_user("authuser", "auth@example.com", c.TEST_CREDENTIAL)
 
         result = auth.authenticate({
@@ -168,7 +165,7 @@ class TestsFlextAuthApi:
     @staticmethod
     def test_authenticate_with_wrong_password_fails() -> None:
         """Authenticating with an incorrect password fails with an error."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         auth.register_user("authuser", "auth@example.com", c.TEST_CREDENTIAL)
 
         result = auth.authenticate({
@@ -180,7 +177,7 @@ class TestsFlextAuthApi:
         tm.that(result.error, truth=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "credentials",
         [
             {
@@ -195,7 +192,7 @@ class TestsFlextAuthApi:
         credentials: Mapping[str, str],
     ) -> None:
         """Empty username or password fails before any provider dispatch."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
 
         result = auth.authenticate(credentials)
 
@@ -205,7 +202,7 @@ class TestsFlextAuthApi:
     @staticmethod
     def test_create_token_for_registered_user_returns_jwt() -> None:
         """create_token mints a three-segment JWT for a valid identity id."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         registered = auth.register_user(
             "tokenuser",
             "token@example.com",
@@ -221,7 +218,7 @@ class TestsFlextAuthApi:
     @staticmethod
     def test_create_token_rejects_empty_identity_id() -> None:
         """create_token fails for an empty identity id with a clear error."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
 
         result = auth.create_token("")
 

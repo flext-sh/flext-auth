@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from flext_tests import FlextTestsSettings
 
-from flext_auth import FlextAuthSettings
+from tests import FlextAuthSettings
 
 
 class TestsFlextAuthSettings(FlextAuthSettings, FlextTestsSettings):

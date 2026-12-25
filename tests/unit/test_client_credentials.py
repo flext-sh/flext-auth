@@ -12,10 +12,9 @@ from __future__ import annotations
 from base64 import b64decode
 from urllib.parse import parse_qs
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 
-import tests
-from tests import c, m, p, r, t, tm
+from tests import FlextAuthClientCredentials, FlextAuthOAuth2Provider, c, m, p, r, t, tm
 
 
 class TestsFlextAuthClientCredentials:
@@ -44,7 +43,7 @@ class TestsFlextAuthClientCredentials:
         issuer: TestsFlextAuthClientCredentials.Issuer,
         **options: str | c.Auth.ClientAuthentication | t.StrMapping,
     ) -> p.Api.CallCredentials:
-        return tests.FlextAuthClientCredentials.model_validate({
+        return FlextAuthClientCredentials.model_validate({
             "token_endpoint": "https://issuer.example/token",
             "client_id": "client",
             "client_secret": t.SecretStr("s&cret%=+"),
@@ -67,9 +66,7 @@ class TestsFlextAuthClientCredentials:
             tm.ok(source.call_headers(), eq={"Authorization": "Bearer issued"})
         tm.that(issuer.received, len=1)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "lifetime", [b"", b',"expires_in":10']
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("lifetime", [b"", b',"expires_in":10'])
     def test_an_unstated_or_expiring_lifetime_is_never_reused(
         self, lifetime: bytes
     ) -> None:
@@ -104,7 +101,7 @@ class TestsFlextAuthClientCredentials:
         tm.that(self._form(post.received[0])["audience"], eq=["https://api.example"])
         tm.that(post.received[0].headers, lacks="Authorization")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("status_code", "content"),
         [
             (401, b'{"error":"invalid_client"}'),
@@ -123,7 +120,7 @@ class TestsFlextAuthClientCredentials:
         tm.fail(source.call_headers())
         tm.that(issuer.received, len=2)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("endpoint", "accepted"),
         [
             ("https://issuer.example/token", True),
@@ -143,7 +140,7 @@ class TestsFlextAuthClientCredentials:
                 self._source(issuer, token_endpoint=endpoint), is_=p.Api.CallCredentials
             )
             return
-        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
             self._source(issuer, token_endpoint=endpoint)
 
     def test_the_provider_validates_through_introspection_and_invents_nothing(
@@ -157,7 +154,7 @@ class TestsFlextAuthClientCredentials:
             "introspection_endpoint": "https://issuer.example/introspect",
         }
         inactive = self.Issuer(b'{"active":false}')
-        provider = tests.FlextAuthOAuth2Provider(settings, requester=inactive)
+        provider = FlextAuthOAuth2Provider(settings, requester=inactive)
         tm.fail(provider.authenticate({"access_token": "opaque"}), has="inactive")
         tm.that(inactive.received[0].url, eq="https://issuer.example/introspect")
         tm.fail(provider.authenticate({"username": "a", "password": "b"}))

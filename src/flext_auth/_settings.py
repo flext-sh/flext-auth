@@ -24,8 +24,7 @@ from urllib.parse import urlsplit
 from flext_core import FlextSettings, m, t
 from pydantic_settings import SettingsConfigDict
 
-from flext_auth import _constants
-from flext_auth._constants import FlextAuthConstantsAuthClaims
+from flext_auth._constants import FlextAuthConstantsAuthClaims, FlextAuthConstantsBase
 
 
 class FlextAuthSettings(FlextSettings):
@@ -143,7 +142,7 @@ class FlextAuthSettings(FlextSettings):
 
         secret_key: str = m.Field(
             default_factory=lambda: secrets.token_urlsafe(
-                _constants.FlextAuthConstantsBase.SECRET_MIN_LENGTH,
+                FlextAuthConstantsBase.SECRET_MIN_LENGTH,
             ),
             description="JWT signing secret (env-provided; auto-generated).",
         )
@@ -191,10 +190,7 @@ class FlextAuthSettings(FlextSettings):
             plain = (
                 value.get_secret_value() if isinstance(value, t.SecretStr) else value
             )
-            if (
-                plain
-                and len(plain) < (_constants.FlextAuthConstantsBase).SECRET_MIN_LENGTH
-            ):
+            if plain and len(plain) < (FlextAuthConstantsBase).SECRET_MIN_LENGTH:
                 msg = "secret_key must be at least 32 characters when provided"
                 raise ValueError(msg)
             return plain
