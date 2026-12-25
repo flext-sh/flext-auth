@@ -1,8 +1,39 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 5cc92e3..88e3fa0 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -17,8 +17,8 @@ Singer **tap** (extractor) for Oracle Integration Cloud. Thin driver over
+ ```text
+ src/flext_tap_oracle_oic/
+ ├── api.py            # FlextTapOracleOicService(FlextMeltanoTapServiceBase)
+-├── tap.py            # OAuth2 client-credentials authentication
+-├── tap_streams.py    # stream topology (+ _models/streams.py::ALL_STREAMS)
++├── tap.py            # settings, stream catalog and the client of flext-oracle-oic
++├── extract.py        # reads one stream page by page
+ ├── constants.py typings.py protocols.py models.py utilities.py   # AUTO-GENERATED facets
+ └── _models/
+ ```
+@@ -28,13 +28,13 @@ src/flext_tap_oracle_oic/
+ | Symbol                     | Kind  | Location | Role                                                |
+ | -------------------------- | ----- | -------- | --------------------------------------------------- |
+ | `FlextTapOracleOicService` | class | `api.py` | `FlextMeltanoTapServiceBase`                        |
+-| tap                        | code  | `tap.py` | OAuth2 auth; uses `_models/streams.py::ALL_STREAMS` |
++| `FlextTapOracleOic`        | class | `tap.py` | Settings, stream catalog, client of the OIC library |
+ 
+ ## Conventions (specific to this package)
+ 
+ - Settings use `settings.TapOracleOic.*`.
+ - Config/settings canonical pattern: ADR-005 (SSOT) and ADR-024 (DI config contract).
+-- Codemod governance (ast-grep + make mod): ADR-014.
++- Codemod governance (Rope rules + make mod): ADR-014.
+ 
+ ## Anti-Patterns / Gotchas
+ 
 diff --git a/docs/configuration.md b/docs/configuration.md
-index 279cf05..a4b8017 100644
+index 279cf05..197daef 100644
 --- a/docs/configuration.md
 +++ b/docs/configuration.md
-@@ -4,4 +4,21 @@
+@@ -4,4 +4,25 @@
  
  <!-- TOC END -->
  
@@ -21,10 +52,14 @@ index 279cf05..a4b8017 100644
 +| `oauth_scope` | no | Scope when no audience is given; `urn:opc:resource:consumer::all` when absent |
 +| `request_timeout` | no | Seconds before a request fails; 30 when absent |
 +| `page_size` | no | Records per page; 50 when absent |
-+| `include_infrastructure` | no | Adds the `certificates` and `adapters` streams |
 +
-+A saved position ends the read of `integrations` early, because Oracle returns that
-+collection by update time. The other streams are read whole.
++A saved position ends the read of `integrations`, `connections`, `packages` and `lookups`
++early: Oracle returns them by update time, and the read stops only when a page proves
++that the later records are older. `libraries` is always read whole.
++
++The command publishes these five streams. `include_infrastructure` adds `certificates`
++and `adapters` only in the Python class `FlextTapOracleOic`; the command builds its
++catalog before it reads the configuration.
 diff --git a/src/flext_tap_oracle_oic/_constants/values.py b/src/flext_tap_oracle_oic/_constants/values.py
 index c024c52..04bb9fa 100644
 --- a/src/flext_tap_oracle_oic/_constants/values.py
@@ -626,7 +661,7 @@ index 6f6555e..0000000
 -
 -__all__: list[str] = ["FlextTapOracleOicClient"]
 diff --git a/src/flext_tap_oracle_oic/extract.py b/src/flext_tap_oracle_oic/extract.py
-index d71ccd1..9cbf1e1 100644
+index d71ccd1..70e5684 100644
 --- a/src/flext_tap_oracle_oic/extract.py
 +++ b/src/flext_tap_oracle_oic/extract.py
 @@ -14,15 +14,7 @@ from __future__ import annotations
@@ -646,13 +681,16 @@ index d71ccd1..9cbf1e1 100644
  
  
  class FlextTapOracleOicExtractService:
-@@ -59,31 +51,25 @@ class FlextTapOracleOicExtractService:
+@@ -59,38 +51,35 @@ class FlextTapOracleOicExtractService:
              return r[p.Meltano.FetchResult].fail(
                  f"Unknown stream: {request.stream_name}",
              )
 -        paginator = FlextTapOracleOicPaginator(
 -            page_size=c.TapOracleOic.DEFAULT_PAGE_SIZE,
 -        )
++        client = tap.connect()
++        if client.failure:
++            return r[p.Meltano.FetchResult].from_failure(client)
          records: list[t.JsonMapping] = []
 -        while True:
 -            response = tap.client.get(
@@ -670,8 +708,8 @@ index d71ccd1..9cbf1e1 100644
 -                    [item.get(str(stream.replication_key)) for item in page],
 -                    request.start_value,
 -                )
-+        with tap.client as client:
-+            for page in client.read_pages(
++        with client.value as session:
++            for page in session.read_pages(
 +                stream.path, tap.oic_settings.TapOracleOic.page_size
              ):
 -                return r[p.Meltano.FetchResult].ok(
@@ -695,8 +733,26 @@ index d71ccd1..9cbf1e1 100644
  
      @staticmethod
      def _ends_before(updates: Sequence[t.JsonValue], start: t.JsonValue | None) -> bool:
+         """Tell whether a page listed by update time is newest first and ends early.
+ 
+         The service does not document the direction of the list, so only the page
+-        proves it. An update without a readable date proves nothing.
++        proves it. An empty page or an update without a readable date proves nothing.
+ 
+         Returns:
+             True only when every later record surely precedes ``start``.
+@@ -99,7 +88,8 @@ class FlextTapOracleOicExtractService:
+         try:
+             times = [datetime.fromisoformat(str(value)) for value in updates]
+             return (
+-                times[0] > times[-1]
++                len(times) > 1
++                and times[0] > times[-1]
+                 and times == sorted(times, reverse=True)
+                 and times[-1] < datetime.fromisoformat(str(start))
+             )
 diff --git a/src/flext_tap_oracle_oic/tap.py b/src/flext_tap_oracle_oic/tap.py
-index 2e2835d..1cef739 100644
+index 2e2835d..c3b3a3d 100644
 --- a/src/flext_tap_oracle_oic/tap.py
 +++ b/src/flext_tap_oracle_oic/tap.py
 @@ -11,17 +11,9 @@ from collections.abc import MutableMapping, Sequence
@@ -739,55 +795,73 @@ index 2e2835d..1cef739 100644
 +                ),
 +            },
 +            "request_timeout": {
-+                "type": ["integer", "null"],
++                "type": "integer",
 +                "description": "Request timeout in seconds",
 +            },
 +            "page_size": {
-+                "type": ["integer", "null"],
++                "type": "integer",
 +                "description": "Records per page",
 +            },
              "include_infrastructure": {
                  "type": ["boolean", "null"],
                  "description": "Include infrastructure streams",
-@@ -84,7 +97,7 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
+@@ -84,24 +97,43 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
              {"TapOracleOic": self._tap_config},
              strict=validate_config,
          )
 -        self._client: FlextTapOracleOicClient | None = None
-+        self._client: FlextOracleOicClient | None = None
  
      @property
      def oic_settings(self) -> FlextTapOracleOicSettings:
-@@ -92,13 +105,22 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
+         """The typed OIC settings."""
          return self._oic_settings
  
-     @property
+-    @property
 -    def client(self) -> FlextTapOracleOicClient:
 -        """The Oracle OIC API client, constructing it on first access."""
-+    def client(self) -> FlextOracleOicClient:
-+        """The client of the OIC library, constructing it on first access."""
-         if self._client is None:
+-        if self._client is None:
 -            self._client = FlextTapOracleOicClient(
 -                settings=self._oic_settings,
 -                authenticator=FlextTapOracleOicAuthenticator(
 -                    settings=self._oic_settings
-+            tap = self._oic_settings.TapOracleOic
-+            self._client = FlextOracleOicClient(
-+                connection_config=m.OracleOic.OICConnectionConfig(
-+                    base_url=tap.oic_url,
-+                    integration_instance=tap.integration_instance or "",
-+                    request_timeout=tap.request_timeout,
-+                ),
-+                auth_config=m.OracleOic.OICAuthConfig(
-+                    oauth_client_id=tap.oauth_client_id,
-+                    oauth_client_secret=t.SecretStr(tap.oauth_client_secret),
-+                    oauth_token_url=tap.oauth_token_url,
-+                    oauth_client_aud=tap.oauth_audience,
-+                    oauth_scope=tap.oauth_scope or "",
-                 ),
-             )
-         return self._client
-@@ -184,23 +206,10 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
+-                ),
+-            )
+-        return self._client
++    def connect(self) -> p.Result[FlextOracleOicClient]:
++        """Build the client of the OIC library from the settings of the tap.
++
++        Returns:
++            The client, or the setting that the library or the issuer refuses.
++
++        """
++        return r[FlextOracleOicClient].create_from_callable(self._build_client)
++
++    def _build_client(self) -> FlextOracleOicClient:
++        """Give the settings of the tap to the client of the OIC library.
++
++        Returns:
++            The client of the configured instance.
++
++        """
++        tap = self._oic_settings.TapOracleOic
++        return FlextOracleOicClient(
++            connection_config=m.OracleOic.OICConnectionConfig(
++                base_url=tap.oic_url,
++                integration_instance=tap.integration_instance or "",
++                request_timeout=tap.request_timeout,
++            ),
++            auth_config=m.OracleOic.OICAuthConfig(
++                oauth_client_id=tap.oauth_client_id,
++                oauth_client_secret=t.SecretStr(tap.oauth_client_secret),
++                oauth_token_url=tap.oauth_token_url,
++                oauth_client_aud=tap.oauth_audience,
++                oauth_scope=tap.oauth_scope or "",
++            ),
++        )
+ 
+     def discover_oic_streams(
+         self,
+@@ -184,23 +216,12 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
  
  
          """
@@ -809,8 +883,10 @@ index 2e2835d..1cef739 100644
 -            self.logger.exception(exception_msg)
 -            return r[bool].fail(exception_msg)
 +        self.logger.info("Testing Oracle OIC connection")
-+        return next(self.client.read_pages("/integrations", page_size=1)).map(
-+            lambda _page: True
++        return self.connect().flat_map(
++            lambda client: next(client.read_pages("/integrations", page_size=1)).map(
++                lambda _page: True
++            )
 +        )
  
  
@@ -970,7 +1046,7 @@ index 18c15f3..0000000
 -
 -__all__: list[str] = ["FlextTapOracleOicPaginator"]
 diff --git a/tests/unit/test_extract.py b/tests/unit/test_extract.py
-index 4614ee2..2d43b92 100644
+index 4614ee2..ffcdf24 100644
 --- a/tests/unit/test_extract.py
 +++ b/tests/unit/test_extract.py
 @@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
@@ -981,16 +1057,24 @@ index 4614ee2..2d43b92 100644
  import contextlib
  import io
  from datetime import UTC, datetime, timedelta
-@@ -15,7 +16,7 @@ from typing import TYPE_CHECKING
+@@ -15,7 +16,15 @@ from typing import TYPE_CHECKING
  
  from flext_infra import FlextInfraTestRunner
  
 -from tests import FlextTapOracleOicCli, c, t, tm, u
-+from tests import FlextTapOracleOic, FlextTapOracleOicCli, t, tm, u
++from tests import (
++    FlextTapOracleOic,
++    FlextTapOracleOicCli,
++    FlextTapOracleOicExtractService,
++    m,
++    t,
++    tm,
++    u,
++)
  
  if TYPE_CHECKING:
      from pathlib import Path
-@@ -24,7 +25,7 @@ if TYPE_CHECKING:
+@@ -24,7 +33,7 @@ if TYPE_CHECKING:
  class TestsFlextTapOracleOicExtract:
      """The tap reads from the saved position and never loses a record."""
  
@@ -999,7 +1083,7 @@ index 4614ee2..2d43b92 100644
  
      @classmethod
      def _items(cls, days: range) -> list[t.JsonDict]:
-@@ -73,6 +74,7 @@ class TestsFlextTapOracleOicExtract:
+@@ -73,6 +82,7 @@ class TestsFlextTapOracleOicExtract:
                          "oauth_client_secret": token_urlsafe(),
                          "oauth_token_url": f"{url}/token",
                          "oic_url": url,
@@ -1007,7 +1091,7 @@ index 4614ee2..2d43b92 100644
                      })
                  ),
                  "utf-8",
-@@ -94,7 +96,11 @@ class TestsFlextTapOracleOicExtract:
+@@ -94,7 +104,11 @@ class TestsFlextTapOracleOicExtract:
                  message["type"] == "RECORD" and message["stream"] == stream
                  for message in messages
              ),
@@ -1020,7 +1104,7 @@ index 4614ee2..2d43b92 100644
          )
  
      def test_first_run_reads_every_page(self, tmp_path: Path) -> None:
-@@ -103,14 +109,14 @@ class TestsFlextTapOracleOicExtract:
+@@ -103,14 +117,15 @@ class TestsFlextTapOracleOicExtract:
          status, sent, offsets = self._sync(tmp_path, items, "integrations", None)
          tm.that(status, eq=0)
          tm.that(sent, eq=len(items))
@@ -1034,14 +1118,67 @@ index 4614ee2..2d43b92 100644
 -            ("integrations", False, 4),
 -            ("libraries", True, 4),
 +            ("integrations", False, 3),
++            ("packages", True, 1),
 +            ("libraries", True, 3),
          ],
      )
      def test_saved_position_ends_the_read_only_on_proof(
-@@ -134,3 +140,46 @@ class TestsFlextTapOracleOicExtract:
+@@ -134,3 +149,98 @@ class TestsFlextTapOracleOicExtract:
          tm.that(status, eq=0)
          tm.that(sent, eq=4)
          tm.that(offsets, eq=[0, self.PAGE])
++
++    def test_empty_collections_are_a_complete_read(self, tmp_path: Path) -> None:
++        """A collection without records sends none and is no error."""
++        tm.that(self._sync(tmp_path, [], "lookups", None), eq=(0, 0, [0]))
++
++    @staticmethod
++    def test_the_page_size_is_used_and_a_refusal_is_a_failure() -> None:
++        """The configured size reaches the service, and its refusal is no empty read."""
++        seen: list[tuple[str, int]] = []
++        with u.Tests.oic_server([{"id": str(n)} for n in range(5)], seen) as url:
++            result = FlextTapOracleOicExtractService.fetch(
++                m.Meltano.FetchRequest(
++                    stream_name="libraries",
++                    config={
++                        "oauth_client_id": "client",
++                        "oauth_client_secret": token_urlsafe(),
++                        "oauth_token_url": f"{url}/token",
++                        "oic_url": url,
++                        "integration_instance": "service-1",
++                        "page_size": 4,
++                        "request_timeout": 5,
++                    },
++                )
++            )
++            tm.that(len(tm.ok(result).records), eq=5)
++            tm.that([offset for _, offset in seen], eq=[0, 4])
++            seen.clear()
++            refused = FlextTapOracleOicExtractService.fetch(
++                m.Meltano.FetchRequest(
++                    stream_name="libraries",
++                    config={
++                        "oauth_client_id": "client",
++                        "oauth_client_secret": token_urlsafe(),
++                        "oauth_token_url": f"{url}/token",
++                        "oic_url": url,
++                    },
++                )
++            )
++            tm.fail(refused, has="400")
++
++    @staticmethod
++    def test_a_refused_setting_is_a_failure() -> None:
++        """A plain-text token address outside this host never raises."""
++        tap = FlextTapOracleOic(
++            settings={
++                "oauth_client_id": "client",
++                "oauth_client_secret": token_urlsafe(),
++                "oauth_token_url": "http://issuer.example/token",
++                "oic_url": "https://oic.example",
++            }
++        )
++        tm.ok(tap.test_connection().failure)
 +
 +    @staticmethod
 +    @FlextInfraTestRunner.nodes.mark.parametrize(

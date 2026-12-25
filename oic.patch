@@ -27,9 +27,18 @@ index 8b15048..7d518e7 100644
      MIN_PAGE_SIZE: ClassVar[int] = 1
      MIN_REQUEST_TIMEOUT: ClassVar[int] = 1
 diff --git a/src/flext_oracle_oic/_models/domain.py b/src/flext_oracle_oic/_models/domain.py
-index 0295a2a..ada1cba 100644
+index 0295a2a..ea1e63c 100644
 --- a/src/flext_oracle_oic/_models/domain.py
 +++ b/src/flext_oracle_oic/_models/domain.py
+@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
+-from typing import Annotated
++from typing import Annotated, ClassVar
+ 
+ from flext_auth import FlextAuthModels
+ from flext_core import m
 @@ -56,6 +56,12 @@ class FlextOracleOicModelsDomain:
          api_version: Annotated[str, m.Field(description="OIC API version")] = (
              c.OracleOic.DEFAULT_API_VERSION
@@ -43,8 +52,36 @@ index 0295a2a..ada1cba 100644
          request_timeout: Annotated[
              t.PositiveInt,
              m.Field(description="Request timeout in seconds"),
+@@ -69,6 +75,27 @@ class FlextOracleOicModelsDomain:
+             m.Field(description="Verify SSL certificates"),
+         ] = c.OracleOic.DEFAULT_VERIFY_SSL
+ 
++    class OICPage(FlextAuthModels.Value):
++        """One page of a collection, as the service answers it.
++
++        The service publishes both spellings of the continuation flag. A page
++        without items is no page: an error text or a sign-in document is refused.
++        """
++
++        model_config: ClassVar[m.ConfigDict] = m.ConfigDict(extra="ignore")
++
++        items: Annotated[
++            tuple[t.JsonMapping, ...],
++            m.Field(strict=False, description="Records of the page"),
++        ]
++        has_more: Annotated[
++            t.StrictBool | None,
++            m.Field(
++                validation_alias=m.AliasChoices("hasMore", "has-more"),
++                description="Whether records follow; absent when not told",
++            ),
++        ] = None
++
+     class OICIntegrationInfo(FlextAuthModels.Entity):
+         """Oracle OIC Integration information.
+ 
 diff --git a/src/flext_oracle_oic/_protocols/domain.py b/src/flext_oracle_oic/_protocols/domain.py
-index 765350e..0771974 100644
+index 765350e..887f58a 100644
 --- a/src/flext_oracle_oic/_protocols/domain.py
 +++ b/src/flext_oracle_oic/_protocols/domain.py
 @@ -166,6 +166,11 @@ class FlextOracleOicProtocolsDomain:
@@ -59,6 +96,27 @@ index 765350e..0771974 100644
          @property
          def request_timeout(self) -> t.PositiveInt:
              """Request timeout in seconds."""
+@@ -181,6 +186,20 @@ class FlextOracleOicProtocolsDomain:
+             """Verify SSL certificates."""
+             ...
+ 
++    @runtime_checkable
++    class OICPage(FlextAuthProtocols.BaseModel, Protocol):
++        """Structural data contract projected from the owning model."""
++
++        @property
++        def items(self) -> tuple[t.JsonMapping, ...]:
++            """Records of the page."""
++            ...
++
++        @property
++        def has_more(self) -> bool | None:
++            """Whether records follow; None when the service does not tell."""
++            ...
++
+     @runtime_checkable
+     class OICIntegrationInfo(FlextAuthProtocols.BaseModel, Protocol):
+         """Structural data contract projected from the owning model."""
 diff --git a/src/flext_oracle_oic/_settings.py b/src/flext_oracle_oic/_settings.py
 index 05b13d2..6080cdc 100644
 --- a/src/flext_oracle_oic/_settings.py
@@ -171,7 +229,7 @@ index b0ed978..f0da0a8 100644
  s = FlextOracleOicServiceBase
  
 diff --git a/src/flext_oracle_oic/ext_client.py b/src/flext_oracle_oic/ext_client.py
-index 1e71185..0049c98 100644
+index 1e71185..bc1731e 100644
 --- a/src/flext_oracle_oic/ext_client.py
 +++ b/src/flext_oracle_oic/ext_client.py
 @@ -11,15 +11,14 @@ SPDX-License-Identifier: MIT
@@ -263,7 +321,7 @@ index 1e71185..0049c98 100644
 +            Both fragments of the audience, or the configured scope without one.
 +
 +        """
-+        audience = auth_config.oauth_client_aud
++        audience = (auth_config.oauth_client_aud or "").rstrip("/")
 +        if audience:
 +            resource_aud = f"{audience}:443{c.OracleOic.CONSUMER_SCOPE}"
 +            return f"{resource_aud} {audience}:443/ic/api/"
@@ -423,7 +481,7 @@ index 1e71185..0049c98 100644
  
          Args:
              endpoint: Endpoint path relative to the OIC base URL.
-@@ -342,56 +357,61 @@ class FlextOracleOicClient:
+@@ -342,56 +357,72 @@ class FlextOracleOicClient:
              Result wrapping all collected records.
  
          """
@@ -455,7 +513,8 @@ index 1e71185..0049c98 100644
 +        """Read one OIC collection page by page, so that a caller may stop early.
 +
 +        The service may return fewer items than the limit while more remain, so
-+        only ``hasMore`` ends the read; an answer without it ends on a short page.
++        the flag of the page decides; a page without it ends on a short page. A
++        read that cannot advance is a failure, never a shorter collection.
  
          Args:
              endpoint: Endpoint path relative to the OIC base URL.
@@ -469,8 +528,12 @@ index 1e71185..0049c98 100644
  
          """
 -        all_records: MutableSequence[t.JsonMapping] = []
++        if page_size < 1:
++            yield r[Sequence[t.JsonMapping]].fail("The page size must be positive")
++            return
          offset = 0
 -        base_params: Mapping[str, str] = dict(params) if params else {}
++        previous: Sequence[t.JsonMapping] = ()
          while True:
 -            request_params: t.MutableStrMapping = dict(base_params)
 -            request_params.update({"offset": str(offset), "limit": str(page_size)})
@@ -486,6 +549,10 @@ index 1e71185..0049c98 100644
 +                        "limit": str(page_size),
 +                    }
 +                },
++            ).flat_map(
++                lambda body: r[p.OracleOic.OICPage].from_validation(
++                    body, m.OracleOic.OICPage
++                )
              )
 -            if response_result.failure:
 -                return r[Sequence[t.JsonMapping]].from_failure(response_result)
@@ -505,22 +572,24 @@ index 1e71185..0049c98 100644
 +            if answer.failure:
 +                yield r[Sequence[t.JsonMapping]].from_failure(answer)
 +                return
-+            items = answer.value.get("items", [])
-+            if not isinstance(items, list):
-+                yield r[Sequence[t.JsonMapping]].fail("Invalid items format")
++            page = answer.value
++            more = page.has_more
++            if more is None:
++                more = len(page.items) == page_size
++            if (more and not page.items) or (page.items and page.items == previous):
++                yield r[Sequence[t.JsonMapping]].fail(
++                    f"The collection does not advance past record {offset}"
++                )
 +                return
-+            page = [item for item in items if isinstance(item, dict)]
-+            if len(page) != len(items):
-+                yield r[Sequence[t.JsonMapping]].fail("Invalid items format")
++            yield r[Sequence[t.JsonMapping]].ok(page.items)
++            if not more:
 +                return
-+            yield r[Sequence[t.JsonMapping]].ok(page)
-+            offset += len(page)
-+            if not page or not answer.value.get("hasMore", len(page) == page_size):
-+                return
++            previous = page.items
++            offset += len(page.items)
  
      def update_integration(
          self,
-@@ -412,177 +432,6 @@ class FlextOracleOicClient:
+@@ -412,177 +443,6 @@ class FlextOracleOicClient:
          json_data = u.json_dict_adapter().validate_python(integration_data)
          return self.make_request(c.OracleOic.API.Method.PUT, endpoint, json=json_data)
  
@@ -698,7 +767,16 @@ index 1e71185..0049c98 100644
      @staticmethod
      def _parse_api_response(
          response: p.Api.HttpResponse,
-@@ -610,67 +459,5 @@ class FlextOracleOicClient:
+@@ -596,7 +456,7 @@ class FlextOracleOicClient:
+             Result wrapping the parsed mapping.
+ 
+         """
+-        if response.error:
++        if response.error or response.status_code >= HTTPStatus.MULTIPLE_CHOICES:
+             return r[t.JsonMapping].fail(f"OIC HTTP error: {response.status_code}")
+         if response.status_code == HTTPStatus.NO_CONTENT and not response.content:
+             return r[t.JsonMapping].ok({"raw_content": ""})
+@@ -610,67 +470,5 @@ class FlextOracleOicClient:
              return r[t.JsonMapping].ok({"raw_content": body})
          return r[t.JsonMapping].fail("Expected an OIC object or text response")
  
@@ -895,33 +973,30 @@ index d2c8be9..d262804 100644
              return u.json_mapping_adapter().validate_python({
                  **base_metrics,
 diff --git a/tests/unit/test_ext_client.py b/tests/unit/test_ext_client.py
-index 14e16f6..aeab794 100644
+index 14e16f6..65e4478 100644
 --- a/tests/unit/test_ext_client.py
 +++ b/tests/unit/test_ext_client.py
-@@ -57,72 +57,108 @@ class TestsFlextOracleOicExtClient:
+@@ -8,6 +8,7 @@ SPDX-License-Identifier: MIT
+ from __future__ import annotations
+ 
+ import base64
++from collections.abc import Sequence
+ from http import HTTPStatus
+ from urllib.parse import parse_qs
+ 
+@@ -57,72 +58,145 @@ class TestsFlextOracleOicExtClient:
          )
  
      @staticmethod
 -    def test_encode_client_credentials_is_reversible_basic_auth(
 -        client: FlextOracleOicClient,
--    ) -> None:
--        """encode_client_credentials produces decodable ``id:secret`` base64."""
--        encoded = client.encode_client_credentials()
--
--        decoded = base64.b64decode(encoded).decode()
--
--        tm.that(decoded, eq="client-42:s3cr3t")
--
--    @staticmethod
--    def test_oauth_request_body_uses_scope_when_no_audience(
--        connection_config: p.OracleOic.OICConnectionConfig,
 +    @FlextInfraTestRunner.nodes.mark.parametrize(
 +        ("audience", "scope", "requested"),
 +        [
 +            ("", "urn:opc:custom", "urn:opc:custom"),
 +            ("", "", "urn:opc:resource:consumer::all"),
 +            (
-+                "https://oic.example.com",
++                "https://oic.example.com/",
 +                "ignored",
 +                (
 +                    "https://oic.example.com:443urn:opc:resource:consumer::all"
@@ -933,16 +1008,12 @@ index 14e16f6..aeab794 100644
 +    def test_one_token_with_its_scope_serves_every_call(
 +        audience: str, scope: str, requested: str
      ) -> None:
--        """Without audience, the configured scope drives the request body."""
--        auth = m.OracleOic.OICAuthConfig(
--            oauth_client_id="id",
--            oauth_client_secret=t.SecretStr("secret"),
--            oauth_token_url=_OAUTH_ENDPOINT_SHORT,
--            oauth_scope="urn:opc:resource:consumer:custom",
--        )
--        client = FlextOracleOicClient(
--            connection_config=connection_config,
--            auth_config=auth,
+-        """encode_client_credentials produces decodable ``id:secret`` base64."""
+-        encoded = client.encode_client_credentials()
+-
+-        decoded = base64.b64decode(encoded).decode()
+-
+-        tm.that(decoded, eq="client-42:s3cr3t")
 +        """The issuer receives the scope and the encoded secret once, for two calls."""
 +        seen: list[tuple[str, str, str | None, str | None, bytes]] = []
 +        # RFC 6749, section 2.3.1: "&", "%", "+" and "=" are form-encoded.
@@ -973,18 +1044,47 @@ index 14e16f6..aeab794 100644
 +                "/ic/api/integration/v1/packages",
 +                "/ic/api/integration/v1/lookups",
 +            ],
-         )
++        )
  
--        body = client.compute_oauth_request_body()
--
--        tm.that(
--            body,
--            eq={
--                "grant_type": "client_credentials",
--                "scope": "urn:opc:resource:consumer:custom",
-+    @staticmethod
-+    def test_pages_follow_has_more_and_name_the_instance() -> None:
-+        """A page shorter than the limit does not end a read that has more."""
+     @staticmethod
+-    def test_oauth_request_body_uses_scope_when_no_audience(
+-        connection_config: p.OracleOic.OICConnectionConfig,
++    @FlextInfraTestRunner.nodes.mark.parametrize(
++        ("pages", "read", "offsets", "failure"),
++        [
++            ([("ab", True), ("c", False)], ["ab", "c"], [0, 2], None),
++            ([("abcd", None), ("e", None)], ["abcd", "e"], [0, 4], None),
++            ([("abcd", None), ("", None)], ["abcd", ""], [0, 4], None),
++            ([("", False)], [""], [0], None),
++            ([("ab", True), ("", True)], ["ab"], [0, 2], "does not advance"),
++            ([("ab", True), ("ab", True)], ["ab"], [0, 2], "does not advance"),
++            ([("ab", "false")], [], [0], "hasMore"),
++            ([(None, False)], [], [0], "items"),
++        ],
++    )
++    def test_a_collection_is_read_whole_or_fails(
++        pages: Sequence[tuple[str | None, bool | str | None]],
++        read: Sequence[str],
++        offsets: Sequence[int],
++        failure: str | None,
+     ) -> None:
+-        """Without audience, the configured scope drives the request body."""
+-        auth = m.OracleOic.OICAuthConfig(
+-            oauth_client_id="id",
+-            oauth_client_secret=t.SecretStr("secret"),
+-            oauth_token_url=_OAUTH_ENDPOINT_SHORT,
+-            oauth_scope="urn:opc:resource:consumer:custom",
+-        )
+-        client = FlextOracleOicClient(
+-            connection_config=connection_config,
+-            auth_config=auth,
++        """The flag of the page decides, and a page that is none is a failure."""
++        script: list[t.JsonValue] = []
++        for ids, more in pages:
++            page: t.JsonDict = {} if more is None else {"hasMore": more}
++            script.append(
++                page if ids is None else {**page, "items": [{"id": one} for one in ids]}
++            )
 +        seen: list[tuple[str, str, str | None, str | None, bytes]] = []
 +        basic = base64.b64encode(b"client-42:secret").decode()
 +        with u.Tests.oic_http_server(
@@ -992,8 +1092,8 @@ index 14e16f6..aeab794 100644
 +            {
 +                "grant_type": ["client_credentials"],
 +                "scope": [c.OracleOic.CONSUMER_SCOPE],
-             },
-+            {"items": [{"id": "one"}], "hasMore": True},
++            },
++            {"pages": script},
 +            (200, 200),
 +            seen,
 +        ) as (base_url, _):
@@ -1007,18 +1107,34 @@ index 14e16f6..aeab794 100644
 +                    oauth_token_url=f"{base_url}/oauth/token",
 +                ),
 +            )
-+            pages = client.read_pages("/integrations", page_size=50)
-+            tm.ok(next(pages), eq=[{"id": "one"}])
-+            tm.ok(next(pages), eq=[{"id": "one"}])
++            answers = list(client.read_pages("/scripted", page_size=4))
 +        tm.that(
++            [
++                "".join(str(item["id"]) for item in answer.value)
++                for answer in answers
++                if answer.success
++            ],
++            eq=read,
+         )
+-
+-        body = client.compute_oauth_request_body()
+-
++        if failure is not None:
++            tm.fail(answers[-1], has=failure)
+         tm.that(
+-            body,
+-            eq={
+-                "grant_type": "client_credentials",
+-                "scope": "urn:opc:resource:consumer:custom",
+-            },
 +            [parse_qs(request[1].partition("?")[2]) for request in seen[1:]],
 +            eq=[
 +                {
 +                    "integrationInstance": ["service-1"],
-+                    "offset": [offset],
-+                    "limit": ["50"],
++                    "offset": [str(offset)],
++                    "limit": ["4"],
 +                }
-+                for offset in ("0", "1")
++                for offset in offsets
 +            ],
          )
  
@@ -1028,9 +1144,13 @@ index 14e16f6..aeab794 100644
 -    ) -> None:
 -        """An empty scope with no audience falls back to the consumer default."""
 -        body = client.compute_oauth_request_body()
--
++    def test_a_page_size_below_one_is_refused(client: FlextOracleOicClient) -> None:
++        """A size that cannot advance fails before any request."""
++        tm.fail(client.paginate_request("/packages", page_size=0), has="page size")
+ 
 -        tm.that(body["grant_type"], eq="client_credentials")
 -        tm.that(body["scope"], eq="urn:opc:resource:consumer:all")
++    @staticmethod
 +    def test_an_unsupported_method_is_a_failure(client: FlextOracleOicClient) -> None:
 +        """A method name outside HTTP fails before any request."""
 +        tm.fail(client.make_request("STEAL", "/probe"), has="method")
@@ -1063,7 +1183,15 @@ index 14e16f6..aeab794 100644
  
      @staticmethod
      @FlextInfraTestRunner.nodes.mark.parametrize("endpoint", [""])
-@@ -226,12 +262,15 @@ class TestsFlextOracleOicExtClient:
+@@ -164,6 +238,7 @@ class TestsFlextOracleOicExtClient:
+             ("DELETE", 200, 204, "/probe"),
+             ("GET", 401, 200, "/probe"),
+             ("GET", 200, 403, "/probe"),
++            ("GET", 200, 302, "/probe"),
+             ("GET", 200, 200, "/invalid-json"),
+             ("GET", 200, 200, "/binary"),
+             ("GET", 200, 200, "/disconnect"),
+@@ -226,12 +301,15 @@ class TestsFlextOracleOicExtClient:
              eq=expected_form,
          )
          if token_status != HTTPStatus.OK:
@@ -1082,7 +1210,7 @@ index 14e16f6..aeab794 100644
          tm.that(seen[1][2], eq=f"Bearer {access_value}")
          tm.that(seen[1][3], eq="application/json")
 diff --git a/tests/unit/test_extension.py b/tests/unit/test_extension.py
-index bbc6345..fa94eb8 100644
+index bbc6345..6f243c1 100644
 --- a/tests/unit/test_extension.py
 +++ b/tests/unit/test_extension.py
 @@ -11,6 +11,7 @@ SPDX-License-Identifier: MIT
@@ -1093,7 +1221,7 @@ index bbc6345..fa94eb8 100644
  from collections.abc import Callable, Generator, Sequence
  
  from flext_infra import FlextInfraTestRunner
-@@ -71,23 +72,38 @@ class TestsFlextOracleOicExtension:
+@@ -71,23 +72,42 @@ class TestsFlextOracleOicExtension:
      @staticmethod
      def monitoring_api(
          settings: FlextOracleOicSettings,
@@ -1114,7 +1242,11 @@ index bbc6345..fa94eb8 100644
 +        form = {"grant_type": ["client_credentials"], "scope": ["urn:opc:custom"]}
 +        seen: list[tuple[str, str, str | None, str | None, bytes]] = []
 +        with u.Tests.oic_http_server(
-+            f"Basic {basic}", form, {"active_integrations": 3}, (200, 200), seen
++            f"Basic {basic}",
++            form,
++            {"items": [], "active_integrations": 3},
++            (200, 200),
++            seen,
 +        ) as (base_url, _):
 +            api = FlextOracleOicApi(
                  settings.model_copy(
@@ -1137,7 +1269,7 @@ index bbc6345..fa94eb8 100644
  
      @staticmethod
      def test_facade_singleton_is_the_shared_api_instance() -> None:
-@@ -170,23 +186,40 @@ class TestsFlextOracleOicExtension:
+@@ -170,23 +190,40 @@ class TestsFlextOracleOicExtension:
  
      @staticmethod
      def test_monitoring_health_status_returns_status_payload(
@@ -1189,10 +1321,25 @@ index bbc6345..fa94eb8 100644
      @staticmethod
      @FlextInfraTestRunner.nodes.mark.parametrize(
 diff --git a/tests/utilities.py b/tests/utilities.py
-index 1976ba8..07c1515 100644
+index 1976ba8..d91476a 100644
 --- a/tests/utilities.py
 +++ b/tests/utilities.py
-@@ -212,6 +212,7 @@ class TestsFlextOracleOicUtilities(FlextTestsUtilities, FlextOracleOicUtilities)
+@@ -129,6 +129,14 @@ class TestsFlextOracleOicUtilities(FlextTestsUtilities, FlextOracleOicUtilities)
+                         b"\xff",
+                         "application/octet-stream",
+                     )
++                elif self.path.startswith("/ic/api/integration/v1/scripted"):
++                    reads = sum("/scripted" in entry[1] for entry in self.requests_seen)
++                    script = u.json_list_adapter().validate_python(
++                        self.payload_data["pages"]
++                    )
++                    self.send_payload(
++                        resource_status, json.dumps(script[reads - 1]).encode()
++                    )
+                 elif self.path.endswith("/disconnect"):
+                     self.close_connection = True
+                 elif self.command in {"POST", "PUT"}:
+@@ -212,6 +220,7 @@ class TestsFlextOracleOicUtilities(FlextTestsUtilities, FlextOracleOicUtilities)
              access_payload = json.dumps({
                  "access_token": access_value,
                  "token_type": "Bearer",
