@@ -22,6 +22,34 @@ index e5a7412..d7f3bcc 100644
      DEFAULT_PORTS: ClassVar[Mapping[str, int]] = MappingProxyType({
          FlextApiConstantsEnums.HttpProtocol.HTTP.value: 80,
          FlextApiConstantsEnums.HttpProtocol.HTTPS.value: 443,
+diff --git a/src/flext_api/_protocols/transports.py b/src/flext_api/_protocols/transports.py
+index 689b642..feb2e5f 100644
+--- a/src/flext_api/_protocols/transports.py
++++ b/src/flext_api/_protocols/transports.py
+@@ -19,6 +19,13 @@ if TYPE_CHECKING:
+ class FlextApiProtocolsTransports:
+     """FLEXT API transport protocol namespace."""
+ 
++    @runtime_checkable
++    class HttpWireRequest(Protocol):
++        """Minimum request wire contract: how the answer was asked."""
++
++        @property
++        def method(self) -> str: ...
++
+     @runtime_checkable
+     class HttpWireResponse(Protocol):
+         """Minimum response wire contract consumed by API services."""
+@@ -29,6 +36,9 @@ class FlextApiProtocolsTransports:
+         @property
+         def headers(self) -> Mapping[str, str]: ...
+ 
++        @property
++        def request(self) -> FlextApiProtocolsTransports.HttpWireRequest: ...
++
+         @property
+         def status_code(self) -> int: ...
+ 
 diff --git a/src/flext_api/services/_services/codec.py b/src/flext_api/services/_services/codec.py
 index 0ebde93..ff3a171 100644
 --- a/src/flext_api/services/_services/codec.py
