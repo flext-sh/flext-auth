@@ -1,0 +1,1247 @@
+diff --git a/docs/configuration.md b/docs/configuration.md
+index 279cf05..a4b8017 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -4,4 +4,21 @@
+ 
+ <!-- TOC END -->
+ 
+-Placeholder generated for documentation link consistency.
++The tap reads one JSON file, given with `--config`. The requests themselves — token,
++base path, pagination — belong to `flext-oracle-oic`.
++
++| Setting | Required | Meaning |
++| --- | --- | --- |
++| `oauth_client_id` | yes | Client registered in the identity domain |
++| `oauth_client_secret` | yes | Secret of that client |
++| `oauth_token_url` | yes | Token endpoint of the identity domain |
++| `oic_url` | yes | Address of the instance, without `/ic/api` |
++| `integration_instance` | Oracle Integration 3 | Service instance name, sent as `integrationInstance` |
++| `oauth_audience` | no | Audience of the instance, such as `https://host`; composes both documented scopes |
++| `oauth_scope` | no | Scope when no audience is given; `urn:opc:resource:consumer::all` when absent |
++| `request_timeout` | no | Seconds before a request fails; 30 when absent |
++| `page_size` | no | Records per page; 50 when absent |
++| `include_infrastructure` | no | Adds the `certificates` and `adapters` streams |
++
++A saved position ends the read of `integrations` early, because Oracle returns that
++collection by update time. The other streams are read whole.
+diff --git a/src/flext_tap_oracle_oic/_constants/values.py b/src/flext_tap_oracle_oic/_constants/values.py
+index c024c52..04bb9fa 100644
+--- a/src/flext_tap_oracle_oic/_constants/values.py
++++ b/src/flext_tap_oracle_oic/_constants/values.py
+@@ -10,8 +10,6 @@ from __future__ import annotations
+ import re
+ from typing import TYPE_CHECKING
+ 
+-from flext_oracle_oic import FlextOracleOicConstants
+-
+ if TYPE_CHECKING:
+     from flext_tap_oracle_oic import t
+ 
+@@ -31,27 +29,6 @@ class FlextTapOracleOicConstantsValues:
+         # === Regex authority for the TapOracleOic domain ===
+         OCI_REGION_RE: t.RegexPattern = re.compile(r"(\w+-\w+-\d+)")
+ 
+-        DEFAULT_BATCH_SIZE: int = 100
+-        MAX_RETRIES: int = 3
+-        DEFAULT_PAGE_SIZE: int = 50
+-
+-        DEFAULT_INTEGRATION_VERSION: str = "01.00.0000"
+-        SCHEMA_EXAMPLE_IDCS_URL: str = (
+-            "https://idcs-instance.identity.oraclecloud.com/oauth2/v1/token"
+-        )
+-        SCHEMA_EXAMPLE_OIC_URL: str = (
+-            "https://mycompany-oic.integration.ocp.oraclecloud.com"
+-        )
+-
+-        OIC_API_BASE_PATH: str = "/ic/api/integration/v1"
+-        OIC_MONITORING_API_PATH: str = "/ic/api/monitoring/v1"
+-        OIC_B2B_API_PATH: str = "/ic/api/b2b/v1"
+-        OIC_PROCESS_API_PATH: str = "/ic/api/process/v1"
+-
+-        DEFAULT_TIMEOUT: int = FlextOracleOicConstants.OracleOic.MIN_REQUEST_TIMEOUT
+-        DEFAULT_MAX_RETRIES: int = 3
+-        DEFAULT_VERIFY_SSL: bool = True
+-
+         CORE_STREAMS: tuple[str, ...] = (
+             "integrations",
+             "connections",
+@@ -61,25 +38,5 @@ class FlextTapOracleOicConstantsValues:
+         )
+         INFRASTRUCTURE_STREAMS: tuple[str, ...] = ("certificates", "adapters")
+ 
+-        MAX_PAGE_SIZE: int = 1000
+-        MIN_PAGE_SIZE: int = FlextOracleOicConstants.DEFAULT_RETRY_DELAY_SECONDS
+-        DEFAULT_PAGINATOR_START: int = 0
+-        DEFAULT_PAGINATOR_PAGE_SIZE: int = 100
+-        PAGINATOR_MAX_PAGE_SIZE: int = 1000
+-        PAGINATOR_MIN_PAGE_SIZE: int = 10
+-
+-        HTTP_UNAUTHORIZED: int = 401
+-        HTTP_FORBIDDEN: int = 403
+-        HTTP_ERROR_STATUS_THRESHOLD: int = 400
+-        HTTP_RATE_LIMITED: int = 429
+-
+-        MIN_TOKEN_EXPIRY_BUFFER: int = 60
+-        MIN_PERCENTAGE: float = 0.0
+-        MAX_PERCENTAGE: float = 100.0
+-
+-        RESPONSE_TIME_HISTORY_SIZE: int = 10
+-        MIN_RESPONSE_SAMPLES: int = 5
+-        SLOW_RESPONSE_THRESHOLD: float = 5.0
+-
+ 
+ __all__: list[str] = ["FlextTapOracleOicConstantsValues"]
+diff --git a/src/flext_tap_oracle_oic/_models/envelope.py b/src/flext_tap_oracle_oic/_models/envelope.py
+deleted file mode 100644
+index 8dcfb12..0000000
+--- a/src/flext_tap_oracle_oic/_models/envelope.py
++++ /dev/null
+@@ -1,49 +0,0 @@
+-"""OIC API response envelope model.
+-
+-Copyright (c) 2025 FLEXT Team. All rights reserved.
+-SPDX-License-Identifier: MIT
+-
+-"""
+-
+-from __future__ import annotations
+-
+-from collections.abc import Sequence
+-from typing import Annotated
+-
+-from flext_meltano import FlextMeltanoModels, m, t
+-
+-
+-class FlextTapOracleOicModelsEnvelope:
+-    """Envelope namespace composed into ``m.TapOracleOic``."""
+-
+-    class Envelope(FlextMeltanoModels.Entity):
+-        """OIC API response envelope for paginated list endpoints.
+-
+-        Parses the outer wrapper that Oracle OIC returns for list responses,
+-        normalizing between 'items', 'data', 'count', and 'totalSize' fields.
+-
+-        """
+-
+-        items: Annotated[
+-            Sequence[t.JsonMapping] | None,
+-            m.Field(None, description="Records in the returned page"),
+-        ] = None
+-        data: Annotated[
+-            Sequence[t.JsonMapping] | None,
+-            m.Field(None, description="Alternative records payload returned by OIC"),
+-        ] = None
+-        total_size: Annotated[
+-            int | None,
+-            m.Field(
+-                None,
+-                alias="totalSize",
+-                description="Total number of records available server-side",
+-            ),
+-        ] = None
+-        count: Annotated[
+-            int | None,
+-            m.Field(None, description="Number of records present in this response"),
+-        ] = None
+-
+-
+-__all__: list[str] = ["FlextTapOracleOicModelsEnvelope"]
+diff --git a/src/flext_tap_oracle_oic/_protocols/base.py b/src/flext_tap_oracle_oic/_protocols/base.py
+index 229f947..8b3013e 100644
+--- a/src/flext_tap_oracle_oic/_protocols/base.py
++++ b/src/flext_tap_oracle_oic/_protocols/base.py
+@@ -1,8 +1,7 @@
+ """Singer Oracle OIC tap protocol contracts.
+ 
+-Only ``TapOracleOic.Paginator`` (consumed by ``models.py``) remains alongside
+-its Singer SDK helper contracts; every other inner protocol lost its last
+-consumer and was deleted (STRICT YAGNI).
++Structural contracts of the Singer SDK helpers and of the stream models. The
++contracts of the service itself belong to ``flext-oracle-oic``.
+ 
+ Copyright (c) 2026 FLEXT Team. All rights reserved.
+ SPDX-License-Identifier: MIT
+@@ -10,30 +9,14 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
+-from typing import TYPE_CHECKING, Protocol, runtime_checkable
++from typing import Protocol, runtime_checkable
+ 
+ from flext_meltano import FlextMeltanoProtocols, t
+ 
+-if TYPE_CHECKING:
+-    from flext_api import FlextApiModels
+-
+ 
+ class FlextTapOracleOicProtocolsBase:
+     """Singer Tap Oracle OIC structural protocol contracts for ``p.TapOracleOic``."""
+ 
+-    @runtime_checkable
+-    class Paginator(Protocol):
+-        """Structural paginator contract used by stream models."""
+-
+-        current_value: int
+-
+-        def fetch_next(
+-            self,
+-            response: FlextApiModels.Api.HttpResponse,
+-        ) -> int | None:
+-            """Fetch the next pagination token for a response."""
+-            ...
+-
+     @runtime_checkable
+     class SingerProperty(Protocol):
+         """Structural contract for one upstream Singer SDK property helper.
+diff --git a/src/flext_tap_oracle_oic/_protocols/envelope.py b/src/flext_tap_oracle_oic/_protocols/envelope.py
+deleted file mode 100644
+index 984cba1..0000000
+--- a/src/flext_tap_oracle_oic/_protocols/envelope.py
++++ /dev/null
+@@ -1,53 +0,0 @@
+-# AUTO-GENERATED FILE — Regenerate with: make check
+-"""Source-derived structural model contracts.
+-
+-Copyright (c) 2026 FLEXT Team. All rights reserved.
+-src/flext_tap_oracle_oic/_protocols/envelope
+-SPDX-License-Identifier: MIT
+-"""
+-
+-from __future__ import annotations
+-
+-from collections.abc import Sequence
+-from datetime import datetime
+-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+-
+-from flext_meltano import FlextMeltanoProtocols
+-
+-if TYPE_CHECKING:
+-    from flext_core import p
+-
+-    from flext_tap_oracle_oic import t
+-
+-
+-class FlextTapOracleOicProtocolsEnvelope:
+-    """Own the structural contracts declared by its model source."""
+-
+-    @runtime_checkable
+-    class Envelope(FlextMeltanoProtocols.BaseModel, Protocol):
+-        """Structural data contract projected from the owning model."""
+-
+-        version: t.NonNegativeInt
+-        unique_id: t.NonEmptyStr
+-
+-        @property
+-        def created_at(self) -> datetime:
+-            """Creation timestamp (configured timezone)."""
+-            ...
+-
+-        updated_at: datetime | None
+-
+-        @property
+-        def domain_events(self) -> Sequence[p.DomainEvent]:
+-            """List of uncommitted domain events for event sourcing."""
+-            ...
+-
+-        items: Sequence[t.JsonMapping] | None
+-        data: Sequence[t.JsonMapping] | None
+-        total_size: int | None
+-        count: int | None
+-
+-
+-__all__: list[str] = [
+-    "FlextTapOracleOicProtocolsEnvelope",
+-]
+diff --git a/src/flext_tap_oracle_oic/_settings.py b/src/flext_tap_oracle_oic/_settings.py
+index 35f96df..f28f633 100644
+--- a/src/flext_tap_oracle_oic/_settings.py
++++ b/src/flext_tap_oracle_oic/_settings.py
+@@ -42,36 +42,30 @@ class FlextTapOracleOicSettings(FlextSettings):
+                 description="OAuth token URL",
+             ),
+         ] = f"{_DEFAULT_BASE_URL}/oauth/token"
++        oauth_scope: Annotated[
++            str | None,
++            m.Field(description="OAuth scope; the scope of all resources when absent"),
++        ] = None
+         oauth_audience: Annotated[
+             str | None,
+             m.Field(
+-                validation_alias=m.AliasChoices("oauth_audience", "oauth_scope"),
+-                description="OAuth audience; oauth_scope in the Singer configuration",
++                description="Instance audience; composes the two documented scopes"
+             ),
+-        ] = "urn:opc:resource:consumer:all"
+-        base_url: Annotated[
+-            str,
++        ] = None
++        oic_url: Annotated[str, m.Field(description="OIC instance URL")] = (
++            _DEFAULT_BASE_URL
++        )
++        integration_instance: Annotated[
++            str | None,
+             m.Field(
+-                validation_alias=m.AliasChoices("base_url", "oic_url"),
+-                description="OIC base URL; oic_url in the Singer configuration",
++                description="Service instance name, required by Oracle Integration 3"
+             ),
+-        ] = _DEFAULT_BASE_URL
+-        timeout: Annotated[int, m.Field(ge=1, description="HTTP timeout (s)")] = 30
+-        max_retries: Annotated[int, m.Field(ge=0, description="Max retries")] = 3
+-        page_size: Annotated[int, m.Field(ge=1, description="Page size")] = 10
++        ] = None
++        request_timeout: Annotated[int, m.Field(ge=1, description="Timeout (s)")] = 30
++        page_size: Annotated[int, m.Field(ge=1, description="Records per page")] = 50
+         include_infrastructure: Annotated[
+             bool | None, m.Field(description="Infrastructure streams")
+         ] = False
+-        include_extended: Annotated[
+-            bool, m.Field(description="Extended metadata streams")
+-        ] = False
+-        include_monitoring: Annotated[
+-            bool, m.Field(description="Monitoring streams")
+-        ] = False
+-        include_logs: Annotated[bool, m.Field(description="Log streams")] = False
+-        include_artifacts: Annotated[bool, m.Field(description="Artifact streams")] = (
+-            False
+-        )
+ 
+     if TYPE_CHECKING:
+         TapOracleOic: _TapOracleOic
+diff --git a/src/flext_tap_oracle_oic/authenticator.py b/src/flext_tap_oracle_oic/authenticator.py
+deleted file mode 100644
+index 5bffd75..0000000
+--- a/src/flext_tap_oracle_oic/authenticator.py
++++ /dev/null
+@@ -1,133 +0,0 @@
+-"""Oracle OIC OAuth2 authenticator.
+-
+-Copyright (c) 2025 FLEXT Team. All rights reserved.
+-SPDX-License-Identifier: MIT
+-
+-"""
+-
+-from __future__ import annotations
+-
+-from typing import TYPE_CHECKING, ClassVar
+-
+-from flext_api import FlextApi, FlextApiSettings
+-
+-from flext_tap_oracle_oic import c, p, r, t, u
+-
+-if TYPE_CHECKING:
+-    from flext_tap_oracle_oic import FlextTapOracleOicSettings
+-
+-
+-class FlextTapOracleOicAuthenticator:
+-    """Real Oracle OIC OAuth2 authenticator implementation."""
+-
+-    logger: ClassVar[p.Logger] = u.fetch_logger(__name__)
+-
+-    def __init__(
+-        self,
+-        settings: FlextTapOracleOicSettings,
+-        api_client: FlextApi | None = None,
+-    ) -> None:
+-        """Initialize the authenticator with OAuth2 configuration.
+-
+-        Args:
+-            settings: Namespaced tap settings supplying the OAuth2 client
+-                credentials and token URL.
+-            api_client: HTTP client used for token requests; a default
+-                ``FlextApi`` is constructed when omitted.
+-
+-        """
+-        # NOTE (multi-agent): settings live on self; methods read
+-        # self.settings.TapOracleOic.* (namespaced SSOT, ADR-005).
+-        self.settings = settings
+-        self._access_token: str | None = None
+-        if api_client is None:
+-            api_config = FlextApiSettings.model_validate({})
+-            self._api_client: FlextApi = FlextApi(runtime_settings=api_config)
+-        else:
+-            self._api_client = api_client
+-
+-    @property
+-    def access_token(self) -> str | None:
+-        """The stored OAuth2 access token, or ``None`` before the first fetch."""
+-        return self._access_token
+-
+-    @property
+-    def api_client(self) -> FlextApi:
+-        """The HTTP client used for token requests."""
+-        return self._api_client
+-
+-    def fetch_access_token(self) -> p.Result[str]:
+-        """Fetch an OAuth2 access token using the client credentials flow.
+-
+-        Returns:
+-            Result succeeding with the fetched access token (also stored on
+-            the authenticator), or failing with the request, HTTP-status,
+-            or response-payload error.
+-
+-        """
+-        try:
+-            return self._token_response().flat_map(self._extract_access_token)
+-        except c.Meltano.SINGER_SAFE_EXCEPTIONS as e:
+-            return r[str].fail_op("OAuth2 authentication", e)
+-
+-    def _token_response(self) -> p.Result[t.JsonMapping]:
+-        """Post the client-credentials request and return its JSON payload.
+-
+-        Returns:
+-            Result succeeding with the token response mapping, or failing with
+-            the request, HTTP-status, or payload error.
+-
+-        """
+-        token_request_data = "&".join(
+-            f"{key}={value}"
+-            for key, value in {
+-                "grant_type": "client_credentials",
+-                "client_id": self.settings.TapOracleOic.oauth_client_id,
+-                "client_secret": self.settings.TapOracleOic.oauth_client_secret,
+-                "audience": self.settings.TapOracleOic.oauth_audience,
+-            }.items()
+-            if value is not None
+-        )
+-        response_result = self._api_client.post(
+-            self.settings.TapOracleOic.oauth_token_url,
+-            data=token_request_data,
+-            headers={"Content-Type": "application/x-www-form-urlencoded"},
+-        )
+-        if response_result.failure:
+-            return r[t.JsonMapping].fail_op("OAuth2 request", response_result.error)
+-        response = response_result.value
+-        if response.status_code >= c.TapOracleOic.HTTP_ERROR_STATUS_THRESHOLD:
+-            return r[t.JsonMapping].fail(
+-                f"OAuth2 request failed with status {response.status_code}",
+-            )
+-        match response.body:
+-            case dict() as token_dict:
+-                return r[t.JsonMapping].ok(token_dict)
+-            case str() as body_str:
+-                return r[t.JsonMapping].ok(
+-                    u.json_mapping_adapter().validate_json(body_str),
+-                )
+-            case _:
+-                return r[t.JsonMapping].fail("Empty or invalid OAuth response body")
+-
+-    def _extract_access_token(self, token_data: t.JsonMapping) -> p.Result[str]:
+-        """Store and return the access token carried by a token response.
+-
+-        Args:
+-            token_data: Parsed OAuth2 token response mapping.
+-
+-        Returns:
+-            Result succeeding with the access token, or failing when the
+-            response carries no valid token.
+-
+-        """
+-        match token_data.get("access_token"):
+-            case str() as access_token_str if access_token_str:
+-                self._access_token = access_token_str
+-                self.logger.info("OAuth2 access token obtained successfully")
+-                return r[str].ok(access_token_str)
+-            case _:
+-                return r[str].fail("No valid access token in response")
+-
+-
+-__all__: list[str] = ["FlextTapOracleOicAuthenticator"]
+diff --git a/src/flext_tap_oracle_oic/client.py b/src/flext_tap_oracle_oic/client.py
+deleted file mode 100644
+index 6f6555e..0000000
+--- a/src/flext_tap_oracle_oic/client.py
++++ /dev/null
+@@ -1,171 +0,0 @@
+-"""Oracle Integration Cloud API client.
+-
+-Copyright (c) 2025 FLEXT Team. All rights reserved.
+-SPDX-License-Identifier: MIT
+-
+-"""
+-
+-from __future__ import annotations
+-
+-from collections.abc import Mapping
+-from typing import TYPE_CHECKING
+-
+-from flext_api import FlextApi, FlextApiProtocols, FlextApiSettings
+-
+-from flext_tap_oracle_oic import c, p, r, t, u
+-
+-if TYPE_CHECKING:
+-    from flext_tap_oracle_oic import (
+-        FlextTapOracleOicAuthenticator,
+-        FlextTapOracleOicSettings,
+-    )
+-
+-
+-class FlextTapOracleOicClient:
+-    """Real Oracle Integration Cloud API client implementation."""
+-
+-    def __init__(
+-        self,
+-        settings: FlextTapOracleOicSettings,
+-        authenticator: FlextTapOracleOicAuthenticator,
+-    ) -> None:
+-        """Initialize the OIC API client.
+-
+-        Args:
+-            settings: Namespaced tap settings supplying the OIC base URL
+-                and HTTP timeout.
+-            authenticator: Authenticator providing the OAuth2 bearer token.
+-
+-        """
+-        # NOTE (multi-agent): settings live on self; fetch/post read
+-        # self.settings.TapOracleOic.base_url (namespaced SSOT, ADR-005).
+-        self.settings = settings
+-        self.authenticator = authenticator
+-        api_config = FlextApiSettings.model_validate({
+-            "Api": {
+-                "base_url": settings.TapOracleOic.base_url.rstrip("/"),
+-                "timeout": settings.TapOracleOic.timeout,
+-            },
+-        })
+-        self._api_client = FlextApi(runtime_settings=api_config)
+-
+-    def get(self, endpoint: str) -> p.Result[FlextApiProtocols.Api.HttpResponse]:
+-        """Perform an authenticated GET request to the OIC API.
+-
+-        Args:
+-            endpoint: API path relative to the configured OIC base URL.
+-
+-        Returns:
+-            Result succeeding with the HTTP response, or failing with the
+-            auth, transport, or HTTP-status error.
+-
+-        """
+-        return self._dispatch(endpoint)
+-
+-    def post(
+-        self,
+-        endpoint: str,
+-        data: Mapping[str, t.JsonMapping] | None = None,
+-    ) -> p.Result[FlextApiProtocols.Api.HttpResponse]:
+-        """Perform an authenticated POST request to the OIC API.
+-
+-        Args:
+-            endpoint: API path relative to the configured OIC base URL.
+-            data: Optional JSON request body mapping.
+-
+-        Returns:
+-            Result succeeding with the HTTP response, or failing with the
+-            auth, transport, or HTTP-status error.
+-
+-        """
+-        return self._dispatch(endpoint, is_post=True, body=self._encode_body(data))
+-
+-    def _dispatch(
+-        self,
+-        endpoint: str,
+-        *,
+-        is_post: bool = False,
+-        body: str | None = None,
+-    ) -> p.Result[FlextApiProtocols.Api.HttpResponse]:
+-        """Send one authenticated request and normalize its outcome.
+-
+-        Args:
+-            endpoint: API path relative to the configured OIC base URL.
+-            is_post: Send a POST instead of a GET request.
+-            body: Encoded request body for POST requests.
+-
+-        Returns:
+-            Result succeeding with the HTTP response, or failing with the
+-            auth, transport, or HTTP-status error.
+-
+-        """
+-        headers_result = self._get_auth_headers()
+-        if headers_result.failure:
+-            return r[FlextApiProtocols.Api.HttpResponse].fail(
+-                f"Failed to get auth headers: {headers_result.error}",
+-            )
+-        url = (
+-            f"{self.settings.TapOracleOic.base_url.rstrip('/')}/{endpoint.lstrip('/')}"
+-        )
+-        try:
+-            response_result = (
+-                self._api_client.post(url, data=body, headers=headers_result.value)
+-                if is_post
+-                else self._api_client.get(url, headers=headers_result.value)
+-            )
+-            if response_result.failure:
+-                return r[FlextApiProtocols.Api.HttpResponse].fail_op(
+-                    "OIC API request",
+-                    response_result.error,
+-                )
+-            response = response_result.value
+-            if response.status_code >= c.TapOracleOic.HTTP_ERROR_STATUS_THRESHOLD:
+-                return r[FlextApiProtocols.Api.HttpResponse].fail(
+-                    f"OIC API request failed with status {response.status_code}",
+-                )
+-            return r[FlextApiProtocols.Api.HttpResponse].ok(response)
+-        except c.Meltano.SINGER_SAFE_EXCEPTIONS as e:
+-            return r[FlextApiProtocols.Api.HttpResponse].fail_op("OIC API request", e)
+-
+-    @staticmethod
+-    def _encode_body(data: Mapping[str, t.JsonMapping] | None) -> str | None:
+-        """Encode an optional JSON request body.
+-
+-        Args:
+-            data: Optional JSON request body mapping.
+-
+-        Returns:
+-            JSON-encoded body string, or ``None`` when no data is given.
+-
+-        """
+-        if not data:
+-            return None
+-        return (
+-            u
+-            .json_mapping_adapter()
+-            .dump_json(u.json_mapping_adapter().validate_python(data))
+-            .decode(c.DEFAULT_ENCODING)
+-        )
+-
+-    def _get_auth_headers(self) -> p.Result[Mapping[str, str]]:
+-        """Build the authorization headers carrying the OAuth2 bearer token.
+-
+-        Returns:
+-            Result succeeding with the request headers, or failing when the
+-            access token cannot be fetched.
+-
+-        """
+-        token_result = self.authenticator.fetch_access_token()
+-        if token_result.failure:
+-            return r[Mapping[str, str]].fail(
+-                f"Failed to fetch access token: {token_result.error}",
+-            )
+-        headers: t.MutableStrMapping = {
+-            "Accept": "application/json",
+-            "Content-Type": "application/json",
+-        }
+-        headers["Authorization"] = f"Bearer {token_result.value}"
+-        return r[Mapping[str, str]].ok(headers)
+-
+-
+-__all__: list[str] = ["FlextTapOracleOicClient"]
+diff --git a/src/flext_tap_oracle_oic/extract.py b/src/flext_tap_oracle_oic/extract.py
+index d71ccd1..9cbf1e1 100644
+--- a/src/flext_tap_oracle_oic/extract.py
++++ b/src/flext_tap_oracle_oic/extract.py
+@@ -14,15 +14,7 @@ from __future__ import annotations
+ from collections.abc import Sequence
+ from datetime import datetime
+ 
+-from flext_tap_oracle_oic import (
+-    FlextTapOracleOic,
+-    FlextTapOracleOicPaginator,
+-    c,
+-    m,
+-    p,
+-    r,
+-    t,
+-)
++from flext_tap_oracle_oic import FlextTapOracleOic, c, m, p, r, t
+ 
+ 
+ class FlextTapOracleOicExtractService:
+@@ -59,31 +51,25 @@ class FlextTapOracleOicExtractService:
+             return r[p.Meltano.FetchResult].fail(
+                 f"Unknown stream: {request.stream_name}",
+             )
+-        paginator = FlextTapOracleOicPaginator(
+-            page_size=c.TapOracleOic.DEFAULT_PAGE_SIZE,
+-        )
+         records: list[t.JsonMapping] = []
+-        while True:
+-            response = tap.client.get(
+-                f"{stream.path}?limit={paginator.page_size}"
+-                f"&offset={paginator.current_value}",
+-            )
+-            if response.failure:
+-                return r[p.Meltano.FetchResult].from_failure(response)
+-            page = paginator.items(response.value)
+-            records.extend(page)
+-            next_offset = paginator.fetch_next(response.value)
+-            if next_offset is None or (
+-                stream.updated_order
+-                and FlextTapOracleOicExtractService._ends_before(
+-                    [item.get(str(stream.replication_key)) for item in page],
+-                    request.start_value,
+-                )
++        with tap.client as client:
++            for page in client.read_pages(
++                stream.path, tap.oic_settings.TapOracleOic.page_size
+             ):
+-                return r[p.Meltano.FetchResult].ok(
+-                    m.Meltano.FetchResult(records=tuple(records)),
+-                )
+-            paginator.current_value = next_offset
++                if page.failure:
++                    return r[p.Meltano.FetchResult].from_failure(page)
++                records.extend(page.value)
++                if (
++                    stream.updated_order
++                    and FlextTapOracleOicExtractService._ends_before(
++                        [item.get(str(stream.replication_key)) for item in page.value],
++                        request.start_value,
++                    )
++                ):
++                    break
++        return r[p.Meltano.FetchResult].ok(
++            m.Meltano.FetchResult(records=tuple(records))
++        )
+ 
+     @staticmethod
+     def _ends_before(updates: Sequence[t.JsonValue], start: t.JsonValue | None) -> bool:
+diff --git a/src/flext_tap_oracle_oic/tap.py b/src/flext_tap_oracle_oic/tap.py
+index 2e2835d..1cef739 100644
+--- a/src/flext_tap_oracle_oic/tap.py
++++ b/src/flext_tap_oracle_oic/tap.py
+@@ -11,17 +11,9 @@ from collections.abc import MutableMapping, Sequence
+ from typing import ClassVar, override
+ 
+ from flext_meltano import FlextMeltanoAbstractions
++from flext_oracle_oic import FlextOracleOicClient
+ 
+-from flext_tap_oracle_oic import (
+-    FlextTapOracleOicAuthenticator,
+-    FlextTapOracleOicClient,
+-    FlextTapOracleOicSettings,
+-    c,
+-    p,
+-    r,
+-    t,
+-    u,
+-)
++from flext_tap_oracle_oic import FlextTapOracleOicSettings, c, m, p, r, t, u
+ from flext_tap_oracle_oic._models import (
+     FlextTapOracleOicModelsBase,
+     FlextTapOracleOicModelsStreams,
+@@ -46,7 +38,28 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
+             },
+             "oauth_token_url": {"type": "string", "description": "OAuth2 token URL"},
+             "oic_url": {"type": "string", "description": "OIC instance URL"},
+-            "oauth_scope": {"type": ["string", "null"], "description": "OAuth2 scope"},
++            "oauth_scope": {
++                "type": ["string", "null"],
++                "description": "OAuth2 scope, when no audience is given",
++            },
++            "oauth_audience": {
++                "type": ["string", "null"],
++                "description": "Audience of the instance, such as https://host",
++            },
++            "integration_instance": {
++                "type": ["string", "null"],
++                "description": (
++                    "Service instance name; Oracle Integration 3 requires it"
++                ),
++            },
++            "request_timeout": {
++                "type": ["integer", "null"],
++                "description": "Request timeout in seconds",
++            },
++            "page_size": {
++                "type": ["integer", "null"],
++                "description": "Records per page",
++            },
+             "include_infrastructure": {
+                 "type": ["boolean", "null"],
+                 "description": "Include infrastructure streams",
+@@ -84,7 +97,7 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
+             {"TapOracleOic": self._tap_config},
+             strict=validate_config,
+         )
+-        self._client: FlextTapOracleOicClient | None = None
++        self._client: FlextOracleOicClient | None = None
+ 
+     @property
+     def oic_settings(self) -> FlextTapOracleOicSettings:
+@@ -92,13 +105,22 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
+         return self._oic_settings
+ 
+     @property
+-    def client(self) -> FlextTapOracleOicClient:
+-        """The Oracle OIC API client, constructing it on first access."""
++    def client(self) -> FlextOracleOicClient:
++        """The client of the OIC library, constructing it on first access."""
+         if self._client is None:
+-            self._client = FlextTapOracleOicClient(
+-                settings=self._oic_settings,
+-                authenticator=FlextTapOracleOicAuthenticator(
+-                    settings=self._oic_settings
++            tap = self._oic_settings.TapOracleOic
++            self._client = FlextOracleOicClient(
++                connection_config=m.OracleOic.OICConnectionConfig(
++                    base_url=tap.oic_url,
++                    integration_instance=tap.integration_instance or "",
++                    request_timeout=tap.request_timeout,
++                ),
++                auth_config=m.OracleOic.OICAuthConfig(
++                    oauth_client_id=tap.oauth_client_id,
++                    oauth_client_secret=t.SecretStr(tap.oauth_client_secret),
++                    oauth_token_url=tap.oauth_token_url,
++                    oauth_client_aud=tap.oauth_audience,
++                    oauth_scope=tap.oauth_scope or "",
+                 ),
+             )
+         return self._client
+@@ -184,23 +206,10 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
+ 
+ 
+         """
+-
+-        def _run_test_connection() -> p.Result[bool]:
+-            self.logger.info("Testing Oracle OIC connection")
+-            test_result = self.client.get("integrations")
+-            if test_result.success:
+-                self.logger.info("Oracle OIC connection test successful")
+-                return r[bool].ok(value=True)
+-            error_msg = f"Oracle OIC connection test failed: {test_result.error}"
+-            self.logger.error(error_msg)
+-            return r[bool].fail(error_msg)
+-
+-        try:
+-            return _run_test_connection()
+-        except c.Meltano.SINGER_SAFE_EXCEPTIONS as e:
+-            exception_msg = f"Oracle OIC connection test exception: {e}"
+-            self.logger.exception(exception_msg)
+-            return r[bool].fail(exception_msg)
++        self.logger.info("Testing Oracle OIC connection")
++        return next(self.client.read_pages("/integrations", page_size=1)).map(
++            lambda _page: True
++        )
+ 
+ 
+ __all__: list[str] = ["FlextTapOracleOic"]
+diff --git a/src/flext_tap_oracle_oic/tap_streams.py b/src/flext_tap_oracle_oic/tap_streams.py
+deleted file mode 100644
+index 18c15f3..0000000
+--- a/src/flext_tap_oracle_oic/tap_streams.py
++++ /dev/null
+@@ -1,148 +0,0 @@
+-"""Oracle Integration Cloud paginator.
+-
+-Copyright (c) 2025 FLEXT Team. All rights reserved.
+-SPDX-License-Identifier: MIT
+-
+-"""
+-
+-from __future__ import annotations
+-
+-from collections.abc import Sequence
+-
+-from flext_tap_oracle_oic import c, m, p, t
+-
+-
+-class FlextTapOracleOicPaginator:
+-    """Oracle OIC paginator with Singer's raw-token return contract.
+-
+-    Empty collections terminate pagination. Invalid collection values raise
+-    their validation error; they never represent a successfully exhausted page.
+-
+-    """
+-
+-    def __init__(
+-        self,
+-        start_value: int = c.TapOracleOic.DEFAULT_PAGINATOR_START,
+-        page_size: int = c.TapOracleOic.DEFAULT_PAGINATOR_PAGE_SIZE,
+-    ) -> None:
+-        """Initialize the paginator with starting offset and page size.
+-
+-        Args:
+-            start_value: Initial replication offset.
+-            page_size: Initial number of records requested per page; later
+-                adapted to observed response times within configured bounds.
+-
+-        """
+-        self.current_value: int = start_value
+-        self._page_size: int = page_size
+-        self._max_page_size: int = c.TapOracleOic.PAGINATOR_MAX_PAGE_SIZE
+-        self._min_page_size: int = c.TapOracleOic.PAGINATOR_MIN_PAGE_SIZE
+-        self._adaptive_sizing: bool = True
+-        self._response_times: list[float] = []
+-
+-    @property
+-    def page_size(self) -> int:
+-        """Current number of records requested per page from the OIC API."""
+-        return self._page_size
+-
+-    def fetch_next(self, response: p.Api.HttpResponse) -> int | None:
+-        """Return the raw Singer page token for one response.
+-
+-        Args:
+-            response: HTTP response of the page just fetched.
+-
+-        Returns:
+-            Next offset when the page is full, or ``None`` when the
+-            collection is exhausted; malformed payloads raise.
+-
+-        """
+-        items = self.items(response)
+-        if not items or len(items) < self._page_size:
+-            return None
+-        return self.current_value + len(items)
+-
+-    def items(self, response: p.Api.HttpResponse) -> Sequence[t.JsonMapping]:
+-        """Return the records carried by one OIC response page.
+-
+-        Args:
+-            response: HTTP response of the page just fetched.
+-
+-        Returns:
+-            Records declared by the page's ``items`` or ``data`` envelope.
+-
+-        """
+-        return (
+-            self._extract_items_from_response(
+-                self._normalize_response_payload(response),
+-            )
+-            or ()
+-        )
+-
+-    @staticmethod
+-    def _normalize_response_payload(
+-        response: p.Api.HttpResponse,
+-    ) -> t.JsonMapping:
+-        """Normalize flext-api response bodies to OIC pagination payloads.
+-
+-        Args:
+-            response: HTTP response whose body is normalized.
+-
+-        Returns:
+-            The JSON object payload of the response body.
+-
+-        Raises:
+-            TypeError: If Pagination requires a JSON object response body.
+-
+-        """
+-        match response.body:
+-            case dict() as body_map:
+-                return body_map
+-            case _:
+-                msg = "Pagination requires a JSON object response body"
+-                raise TypeError(msg)
+-
+-    @staticmethod
+-    def _extract_items_from_response(
+-        data: t.JsonMapping,
+-    ) -> Sequence[t.JsonMapping] | None:
+-        """Extract items from the supported OIC response formats.
+-
+-        Args:
+-            data: Normalized JSON payload of the response.
+-
+-        Returns:
+-            Item mappings from the ``items`` or ``data`` envelope field, or
+-            ``None`` when neither is present.
+-
+-        """
+-        envelope = m.TapOracleOic.Envelope.model_validate(data, strict=True)
+-        if envelope.items is not None:
+-            items: Sequence[t.JsonMapping] = envelope.items
+-            return items
+-        if envelope.data is not None:
+-            payload: Sequence[t.JsonMapping] = envelope.data
+-            return payload
+-        return None
+-
+-    def _track_response_time(self, response_time: float) -> None:
+-        """Track one response time and adapt the page size.
+-
+-        Args:
+-            response_time: Observed request duration in seconds.
+-
+-        """
+-        self._response_times.append(response_time)
+-        if len(self._response_times) > c.TapOracleOic.RESPONSE_TIME_HISTORY_SIZE:
+-            self._response_times.pop(0)
+-        if len(self._response_times) >= c.TapOracleOic.MIN_RESPONSE_SAMPLES:
+-            avg_time = sum(self._response_times) / len(self._response_times)
+-            if (
+-                avg_time > c.TapOracleOic.SLOW_RESPONSE_THRESHOLD
+-                and self._page_size > self._min_page_size
+-            ):
+-                self._page_size = max(self._min_page_size, int(self._page_size * 0.8))
+-            elif avg_time < 1.0 and self._page_size < self._max_page_size:
+-                self._page_size = min(self._max_page_size, int(self._page_size * 1.2))
+-
+-
+-__all__: list[str] = ["FlextTapOracleOicPaginator"]
+diff --git a/tests/unit/test_extract.py b/tests/unit/test_extract.py
+index 4614ee2..2d43b92 100644
+--- a/tests/unit/test_extract.py
++++ b/tests/unit/test_extract.py
+@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
++import base64
+ import contextlib
+ import io
+ from datetime import UTC, datetime, timedelta
+@@ -15,7 +16,7 @@ from typing import TYPE_CHECKING
+ 
+ from flext_infra import FlextInfraTestRunner
+ 
+-from tests import FlextTapOracleOicCli, c, t, tm, u
++from tests import FlextTapOracleOic, FlextTapOracleOicCli, t, tm, u
+ 
+ if TYPE_CHECKING:
+     from pathlib import Path
+@@ -24,7 +25,7 @@ if TYPE_CHECKING:
+ class TestsFlextTapOracleOicExtract:
+     """The tap reads from the saved position and never loses a record."""
+ 
+-    PAGE = c.TapOracleOic.DEFAULT_PAGE_SIZE
++    PAGE = 50
+ 
+     @classmethod
+     def _items(cls, days: range) -> list[t.JsonDict]:
+@@ -73,6 +74,7 @@ class TestsFlextTapOracleOicExtract:
+                         "oauth_client_secret": token_urlsafe(),
+                         "oauth_token_url": f"{url}/token",
+                         "oic_url": url,
++                        "integration_instance": "service-1",
+                     })
+                 ),
+                 "utf-8",
+@@ -94,7 +96,11 @@ class TestsFlextTapOracleOicExtract:
+                 message["type"] == "RECORD" and message["stream"] == stream
+                 for message in messages
+             ),
+-            [offset for path, offset in seen if path == f"/{stream}"],
++            [
++                offset
++                for path, offset in seen
++                if path == f"/ic/api/integration/v1/{stream}"
++            ],
+         )
+ 
+     def test_first_run_reads_every_page(self, tmp_path: Path) -> None:
+@@ -103,14 +109,14 @@ class TestsFlextTapOracleOicExtract:
+         status, sent, offsets = self._sync(tmp_path, items, "integrations", None)
+         tm.that(status, eq=0)
+         tm.that(sent, eq=len(items))
+-        tm.that(offsets, eq=[0, self.PAGE, 2 * self.PAGE, 3 * self.PAGE])
++        tm.that(offsets, eq=[0, self.PAGE, 2 * self.PAGE])
+ 
+     @FlextInfraTestRunner.nodes.mark.parametrize(
+         ("stream", "newest_first", "pages"),
+         [
+             ("integrations", True, 1),
+-            ("integrations", False, 4),
+-            ("libraries", True, 4),
++            ("integrations", False, 3),
++            ("libraries", True, 3),
+         ],
+     )
+     def test_saved_position_ends_the_read_only_on_proof(
+@@ -134,3 +140,46 @@ class TestsFlextTapOracleOicExtract:
+         tm.that(status, eq=0)
+         tm.that(sent, eq=4)
+         tm.that(offsets, eq=[0, self.PAGE])
++
++    @staticmethod
++    @FlextInfraTestRunner.nodes.mark.parametrize(
++        ("given", "scope"),
++        [
++            ({}, "urn:opc:resource:consumer::all"),
++            ({"oauth_scope": "urn:custom"}, "urn:custom"),
++            (
++                {"oauth_audience": "https://oic.example"},
++                (
++                    "https://oic.example:443urn:opc:resource:consumer::all"
++                    " https://oic.example:443/ic/api/"
++                ),
++            ),
++        ],
++    )
++    def test_the_token_request_is_the_documented_one(
++        given: t.JsonDict, scope: str
++    ) -> None:
++        """The issuer receives the scope and a secret with reserved characters."""
++        granted: list[tuple[str, t.JsonDict]] = []
++        with u.Tests.oic_server([{"id": "one"}], [], granted) as url:
++            tap = FlextTapOracleOic(
++                settings={
++                    "oauth_client_id": "client",
++                    "oauth_client_secret": "a&b%c+d=",
++                    "oauth_token_url": f"{url}/token",
++                    "oic_url": url,
++                    "integration_instance": "service-1",
++                    **given,
++                }
++            )
++            tm.ok(tap.test_connection(), eq=True)
++        client = base64.b64encode(b"client:a%26b%25c%2Bd%3D").decode()
++        tm.that(
++            granted,
++            eq=[
++                (
++                    f"Basic {client}",
++                    {"grant_type": "client_credentials", "scope": scope},
++                )
++            ],
++        )
+diff --git a/tests/unit/test_tap.py b/tests/unit/test_tap.py
+index 5c5b865..eec0db4 100644
+--- a/tests/unit/test_tap.py
++++ b/tests/unit/test_tap.py
+@@ -9,17 +9,7 @@ from __future__ import annotations
+ 
+ from flext_infra import FlextInfraTestRunner
+ 
+-from tests import (
+-    FlextTapOracleOic,
+-    FlextTapOracleOicPaginator,
+-    FlextTapOracleOicSettings,
+-    c,
+-    m,
+-    p,
+-    t,
+-    tm,
+-    u,
+-)
++from tests import FlextTapOracleOic, FlextTapOracleOicSettings, c, p, tm, u
+ 
+ 
+ class TestsFlextTapOracleOic:
+@@ -72,49 +62,3 @@ class TestsFlextTapOracleOic:
+                 settings={"include_infrastructure": "false"},
+                 validate_config=False,
+             )
+-
+-    @staticmethod
+-    @FlextInfraTestRunner.nodes.mark.parametrize("envelope_key", ["items", "data"])
+-    def test_paginator_returns_raw_tokens_and_stops_on_empty_pages(
+-        envelope_key: str,
+-    ) -> None:
+-        """Singer consumes a token or None, never a result wrapper."""
+-        paginator = FlextTapOracleOicPaginator()
+-        records: list[t.JsonValue] = [
+-            {"id": str(index)}
+-            for index in range(c.TapOracleOic.DEFAULT_PAGINATOR_PAGE_SIZE)
+-        ]
+-        body: t.JsonDict = {envelope_key: records}
+-        response = m.Api.HttpResponse(
+-            status_code=200,
+-            request_id="paginator-page-1",
+-            body=body,
+-        )
+-
+-        tm.that(
+-            paginator.fetch_next(response),
+-            eq=paginator.current_value + len(records),
+-        )
+-        empty_response = m.Api.HttpResponse(
+-            status_code=200,
+-            request_id="paginator-page-empty",
+-            body={envelope_key: []},
+-        )
+-
+-        def exhausted(value: object) -> bool:
+-            return value is None
+-
+-        tm.that(paginator.fetch_next(empty_response), where=exhausted)
+-
+-    @staticmethod
+-    @FlextInfraTestRunner.nodes.mark.parametrize("envelope_key", ["items", "data"])
+-    def test_paginator_rejects_malformed_pages(envelope_key: str) -> None:
+-        """Malformed collection payloads cannot signal successful exhaustion."""
+-        response = m.Api.HttpResponse(
+-            status_code=200,
+-            request_id="paginator-page-malformed",
+-            body={envelope_key: "not-a-collection"},
+-        )
+-
+-        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
+-            FlextTapOracleOicPaginator().fetch_next(response)
+diff --git a/tests/utilities.py b/tests/utilities.py
+index 29dcd24..4ba4fbc 100644
+--- a/tests/utilities.py
++++ b/tests/utilities.py
+@@ -33,12 +33,15 @@ class TestsFlextTapOracleOicUtilities(FlextTestsUtilities, FlextTapOracleOicUtil
+         @staticmethod
+         @contextmanager
+         def oic_server(
+-            items: Sequence[t.JsonDict], seen: list[tuple[str, int]]
++            items: Sequence[t.JsonDict],
++            seen: list[tuple[str, int]],
++            granted: list[tuple[str, t.JsonDict]] | None = None,
+         ) -> Generator[str]:
+             """Serve a token and one paged collection on a real local socket.
+ 
+             Yields:
+-                The base URL; ``seen`` collects the path and offset of each read.
++                The base URL; ``seen`` collects the path and offset of each read, and
++                ``granted`` the client and the form of each token request.
+ 
+             """
+ 
+@@ -47,16 +50,32 @@ class TestsFlextTapOracleOicUtilities(FlextTestsUtilities, FlextTapOracleOicUtil
+ 
+                 def do_POST(self) -> None:
+                     """Grant a token to any client."""
+-                    self.rfile.read(int(self.headers["Content-Length"]))
+-                    self.reply({"access_token": token_urlsafe()})
++                    body = self.rfile.read(int(self.headers["Content-Length"]))
++                    if granted is not None:
++                        form = parse_qs(body.decode(), strict_parsing=True)
++                        granted.append((
++                            str(self.headers["Authorization"]),
++                            {key: value[0] for key, value in form.items()},
++                        ))
++                    self.reply({
++                        "access_token": token_urlsafe(),
++                        "token_type": "Bearer",
++                        "expires_in": 3600,
++                    })
+ 
+                 def do_GET(self) -> None:
+                     """Return the requested page of the collection."""
+                     url = urlsplit(self.path)
+                     query = parse_qs(url.query)
+                     offset, limit = int(query["offset"][0]), int(query["limit"][0])
++                    if query.get("integrationInstance") != ["service-1"]:
++                        self.send_error(400, "integrationInstance is required")
++                        return
+                     seen.append((url.path, offset))
+-                    self.reply({"items": [*items[offset : offset + limit]]})
++                    self.reply({
++                        "items": [*items[offset : offset + limit]],
++                        "hasMore": offset + limit < len(items),
++                    })
+ 
+                 def reply(self, payload: t.JsonDict) -> None:
+                     """Write one JSON response."""
+diff --git a/src/flext_tap_oracle_oic/models.py b/src/flext_tap_oracle_oic/models.py
+index 690305d..d8454e2 100644
+--- a/src/flext_tap_oracle_oic/models.py
++++ b/src/flext_tap_oracle_oic/models.py
+@@ -24,8 +24,8 @@ class FlextTapOracleOicModels(
+ ):
+     """Oracle Integration Cloud tap models extending flext-core m.
+ 
+-    Provides the OIC stream namespace, envelope, and stream base composed from
+-    the ``_models`` family; the OIC domain entities live in ``flext-oracle-oic``
++    Provides the OIC stream namespace and the stream base composed from the
++    ``_models`` family; the OIC domain entities live in ``flext-oracle-oic``
+     (ADR-006 thin driver), so the tap does not duplicate them.
+ 
+     """
+diff --git a/src/flext_tap_oracle_oic/protocols.py b/src/flext_tap_oracle_oic/protocols.py
+index 509fe7b..4be30f3 100644
+--- a/src/flext_tap_oracle_oic/protocols.py
++++ b/src/flext_tap_oracle_oic/protocols.py
+@@ -1,8 +1,7 @@
+ # AUTO-GENERATED FILE — Regenerate with: make check
+ """Singer Oracle OIC tap protocols for FLEXT ecosystem.
+ 
+-Only ``TapOracleOic.Paginator`` (consumed by ``models.py``) remains; every
+-other inner protocol lost its last consumer and was deleted (STRICT YAGNI).
++Composes the Meltano and OIC contracts with the stream models of the tap.
+ 
+ Copyright (c) 2025 FLEXT Team. All rights reserved.
+ SPDX-License-Identifier: MIT
