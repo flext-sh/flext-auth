@@ -92,7 +92,7 @@ class FlextAuthModelsAuthProviderConfig:
         """Token signing, lifetime, and claim settings."""
 
         secret_key: Annotated[
-            str | None,
+            t.SecretStr | None,
             m.Field(description="Provider secret key"),
         ] = None
         algorithm: Annotated[
@@ -120,7 +120,7 @@ class FlextAuthModelsAuthProviderConfig:
             m.Field(description="OAuth client identifier"),
         ] = None
         client_secret: Annotated[
-            str | None,
+            t.SecretStr | None,
             m.Field(description="OAuth client secret"),
         ] = None
         authorization_endpoint: Annotated[

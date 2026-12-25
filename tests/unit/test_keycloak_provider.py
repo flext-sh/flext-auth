@@ -355,7 +355,7 @@ class TestsFlextAuthKeycloakProvider:
         rule = config.Auth.keycloak.scope_rules[0]
         token = u.Tests.sign_shared_secret_token(
             keycloak_realm.access_claims(TestsFlextAuthKeycloakProvider.first_rule()),
-            keycloak_realm.settings().Auth.secret_key,
+            keycloak_realm.settings().Auth.secret_key.get_secret_value(),
             keycloak_realm.key_id,
         )
         tm.fail(

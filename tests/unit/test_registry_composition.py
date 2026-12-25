@@ -9,7 +9,7 @@ from __future__ import annotations
 from flext_core import FlextRegistry
 from flext_infra import FlextInfraTestRunner
 
-from tests import FlextAuthOidcProvider, FlextAuthRegistry, c, m, p, r, tm
+from tests import FlextAuthOidcProvider, FlextAuthRegistry, c, m, p, r, t, tm
 from tests.fixtures import TestsFlextAuthFixtures
 
 
@@ -23,13 +23,13 @@ class TestsFlextAuthRegistryComposition:
         """Exclude credential secrets without masking provider lookup errors."""
         request = m.Auth.CredentialValidation(
             username="provider-user",
-            password=c.TEST_CREDENTIAL,
+            password=t.SecretStr(c.TEST_CREDENTIAL),
         )
         tm.ok("password" not in request.model_dump())
         expected = auth_api.fetch_provider("absent-provider")
         rejected = auth_api.authenticate_with_provider(
             request.username,
-            request.password,
+            request.password.get_secret_value(),
             provider="absent-provider",
         )
         tm.fail(rejected, code=expected.error_code)

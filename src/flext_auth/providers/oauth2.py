@@ -20,7 +20,7 @@ class FlextAuthOAuth2Provider(FlextAuthOAuth2Tokens):
 
     def __init__(
         self,
-        settings: p.Auth.ProviderConfig | Mapping[str, t.Scalar],
+        settings: Mapping[str, t.Scalar],
         *,
         requester: p.Api.Requester | None = None,
     ) -> None:
@@ -30,22 +30,15 @@ class FlextAuthOAuth2Provider(FlextAuthOAuth2Tokens):
         Uses composition for better separation of concerns.
 
         Args:
-            settings: Provider configuration mapping or model.
+            settings: Provider configuration mapping.
             requester: HTTP capability; a ``FlextApi`` client when omitted.
 
         Raises:
             ValidationError: If OAuth2 configuration validation failed.
 
         """
-        raw_config = (
-            settings
-            if isinstance(settings, Mapping)
-            else settings.model_dump(mode="json", exclude_none=True)
-        )
         normalized_config: Mapping[str, t.Scalar] = (
-            u.scalar_mapping_adapter().validate_python(
-                raw_config,
-            )
+            u.scalar_mapping_adapter().validate_python(settings)
         )
         scalar_config = self.project_to_scalar_config(normalized_config) or {}
         super().__init__(scalar_config)
