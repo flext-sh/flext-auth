@@ -9,12 +9,26 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import json
 from base64 import b64decode
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from typing import override
 from urllib.parse import parse_qs
 
 from flext_infra import FlextInfraTestRunner
 
-from tests import FlextAuthClientCredentials, FlextAuthOAuth2Provider, c, m, p, r, t, tm
+from tests import (
+    FlextAuthClientCredentials,
+    FlextAuthOAuth2Provider,
+    c,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextAuthClientCredentials:
@@ -171,6 +185,129 @@ class TestsFlextAuthClientCredentials:
             has="inactive",
         )
         tm.that(self._form(post.received[0])["client_secret"], eq=["secret"])
+
+    def test_an_unusable_grant_never_shows_the_token(self) -> None:
+        """The failure of an incomplete answer does not quote it."""
+        source = self._source(self.Issuer(b'{"access_token":"ISSUED"}'))
+        failure = source.call_headers()
+        tm.that(tm.fail(failure), has="token_type", lacks="ISSUED")
+        tm.that(repr(failure), lacks="ISSUED")
+
+    def test_the_issued_header_cannot_be_changed_by_a_caller(self) -> None:
+        """A caller that mutates its answer does not corrupt the next one."""
+        source = self._source(
+            self.Issuer(b'{"access_token":"a","token_type":"Bearer","expires_in":600}')
+        )
+        header = tm.ok(source.call_headers())
+        tm.that(hasattr(header, "__setitem__"), eq=False)
+
+    def test_issuer_parameters_stay_out_of_text(self) -> None:
+        """A client assertion passed as a parameter is not printed."""
+        source = self._source(
+            self.Issuer(b"{}"), parameters={"client_assertion": "SIGNED"}
+        )
+        tm.that(repr(source), lacks="SIGNED")
+        options = tm.instance(source, m.Auth.ClientCredentialsOptions)
+        tm.that(options.model_dump(), lacks=["client_secret", "parameters"])
+
+    @staticmethod
+    def test_a_refused_configuration_never_quotes_the_secret() -> None:
+        """The validation error of a wrong registration hides its input."""
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError) as error:
+            FlextAuthClientCredentials.model_validate({
+                "token_endpoint": "https://issuer.example/token",
+                "client_secret": "PRIVATE",
+                "parameters": {"client_assertion": "SIGNED"},
+            })
+        tm.that(str(error.value), has="client_id", lacks=["PRIVATE", "SIGNED"])
+
+    def test_one_slow_issuer_does_not_stop_another_source(self) -> None:
+        """Each source holds its own lock while its issuer answers."""
+        grant = b'{"access_token":"issued","token_type":"Bearer","expires_in":600}'
+        other = self._source(self.Issuer(grant))
+
+        class SlowIssuer(TestsFlextAuthClientCredentials.Issuer):
+            """Answer only after another source has its own token."""
+
+            @override
+            def request(
+                self, request: p.Api.HttpRequest
+            ) -> p.Result[p.Api.HttpResponse]:
+                """Wait for the other source in another thread.
+
+                Returns:
+                    The prepared response.
+
+                """
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    tm.ok(pool.submit(other.call_headers).result(timeout=1))
+                return super().request(request)
+
+        tm.ok(self._source(SlowIssuer(grant)).call_headers())
+
+    @FlextInfraTestRunner.nodes.mark.parametrize("stated", [True, False])
+    def test_a_session_ends_with_its_token(self, *, stated: bool) -> None:
+        """``exp`` bounds the session; its absence means one hour."""
+        now = datetime.now(UTC)
+        claims: t.MutableJsonMapping = {"active": True, "sub": "alice"}
+        if stated:
+            claims["exp"] = int(now.timestamp()) + 60
+        peer = self.Issuer(json.dumps(claims).encode())
+        provider = FlextAuthOAuth2Provider(
+            {
+                "client_id": "urn:app:client",
+                "client_secret": "s&cret%=+",
+                "token_endpoint": "https://issuer.example/token",
+                "introspection_endpoint": "https://issuer.example/introspect",
+            },
+            requester=peer,
+        )
+        session = tm.ok(provider.authenticate({"access_token": "opaque"}))
+        lifetime = (session.expires_at - now).total_seconds()
+        tm.that(lifetime, gt=50 if stated else 3500, lt=70 if stated else 3700)
+        tm.that(
+            peer.received[0].headers["Authorization"],
+            eq=u.Api.basic_authorization("urn%3Aapp%3Aclient", "s%26cret%25%3D%2B"),
+        )
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("expiry", "reason"),
+        [
+            (1e20, "out of range"),
+            (1e300, "out of range"),
+            ("soon", "not a number"),
+            (True, "not a number"),
+        ],
+    )
+    def test_an_expiry_that_is_no_instant_opens_no_session(
+        self, expiry: float | str, reason: str
+    ) -> None:
+        """An unreadable ``exp`` is a failure, never one hour and never an exception."""
+        answer = json.dumps({"active": True, "sub": "alice", "exp": expiry})
+        provider = FlextAuthOAuth2Provider(
+            {
+                "client_id": "client",
+                "client_secret": "secret",
+                "token_endpoint": "https://issuer.example/token",
+                "introspection_endpoint": "https://issuer.example/introspect",
+            },
+            requester=self.Issuer(answer.encode()),
+        )
+        tm.fail(provider.authenticate({"access_token": "opaque"}), has=reason)
+
+    def test_a_broken_introspection_answer_is_not_quoted(self) -> None:
+        """The failure does not describe the identity it could not read."""
+        provider = FlextAuthOAuth2Provider(
+            {
+                "client_id": "client",
+                "client_secret": "secret",
+                "token_endpoint": "https://issuer.example/token",
+                "introspection_endpoint": "https://issuer.example/introspect",
+            },
+            requester=self.Issuer(b'{"email":"PRIVATE"'),
+        )
+        failure = tm.fail(provider.validate("opaque"))
+        tm.that(failure, has="not JSON", lacks="PRIVATE")
 
 
 __all__: list[str] = ["TestsFlextAuthClientCredentials"]
