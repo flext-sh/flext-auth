@@ -1,0 +1,423 @@
+diff --git a/src/flext_auth/_models/auth_client_credentials.py b/src/flext_auth/_models/auth_client_credentials.py
+index f3b9a73..cebf316 100644
+--- a/src/flext_auth/_models/auth_client_credentials.py
++++ b/src/flext_auth/_models/auth_client_credentials.py
+@@ -8,18 +8,21 @@ from __future__ import annotations
+ 
+ from collections.abc import Mapping
+ from types import MappingProxyType
++from typing import ClassVar
+ from urllib.parse import urlsplit
+ 
+-from flext_api import FlextApi, m
++from flext_api import m
+ 
+-from flext_auth import c, p, t
++from flext_auth import c, t
+ 
+ 
+ class FlextAuthModelsClientCredentials:
+     """Client credentials grant model namespace."""
+ 
+     class ClientCredentialsOptions(m.ArbitraryTypesModel):
+-        """Client registration and transport of one token source."""
++        """Client registration of one token source."""
++
++        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(hide_input_in_errors=True)
+ 
+         token_endpoint: str = m.Field(description="Token endpoint URL")
+         client_id: t.NonEmptyStr = m.Field(description="Client identifier")
+@@ -31,16 +34,13 @@ class FlextAuthModelsClientCredentials:
+         )
+         parameters: Mapping[str, str] = m.Field(
+             default_factory=lambda: MappingProxyType[str, str]({}),
++            exclude=True,
++            repr=False,
+             description="Issuer-specific form fields, such as audience",
+         )
+         expiry_leeway_seconds: t.NonNegativeInt = m.Field(
+             default=30, description="Renew this long before the token expires"
+         )
+-        requester: t.Port[p.Api.Requester] = m.Field(
+-            default_factory=FlextApi,
+-            exclude=True,
+-            description="HTTP capability that reaches the token endpoint",
+-        )
+ 
+         @m.field_validator("token_endpoint")
+         @classmethod
+diff --git a/src/flext_auth/client_credentials.py b/src/flext_auth/client_credentials.py
+index 7287228..7f262ee 100644
+--- a/src/flext_auth/client_credentials.py
++++ b/src/flext_auth/client_credentials.py
+@@ -9,8 +9,11 @@ from __future__ import annotations
+ import time
+ from collections.abc import Mapping
+ from threading import Lock
++from types import MappingProxyType
+ from urllib.parse import quote_plus, urlencode
+ 
++from flext_api import FlextApi
++
+ from flext_auth import c, m, p, r, s, t, u
+ 
+ 
+@@ -21,9 +24,15 @@ class FlextAuthClientCredentials(s, m.Auth.ClientCredentialsOptions):
+     minus the leeway; without a stated expiry it serves one call only.
+     """
+ 
++    requester: t.Port[p.Api.Requester] = m.Field(
++        default_factory=FlextApi,
++        exclude=True,
++        description="HTTP capability that reaches the token endpoint",
++    )
++
+     _header: Mapping[str, str] | None = m.PrivateAttr(default=None)
+     _renew_at: float = m.PrivateAttr(default=0.0)
+-    _lock: Lock = m.PrivateAttr(default_factory=Lock)
++    _token_lock: Lock = m.PrivateAttr(default_factory=Lock)
+ 
+     def call_headers(self) -> p.Result[Mapping[str, str]]:
+         """Return the bearer header, requesting a token only when needed.
+@@ -32,7 +41,7 @@ class FlextAuthClientCredentials(s, m.Auth.ClientCredentialsOptions):
+             The header, or the token endpoint failure; a failure is never cached.
+ 
+         """
+-        with self._lock:
++        with self._token_lock:
+             if self._header is not None and time.monotonic() < self._renew_at:
+                 return r[Mapping[str, str]].ok(self._header)
+             requested_at = time.monotonic()
+@@ -43,11 +52,11 @@ class FlextAuthClientCredentials(s, m.Auth.ClientCredentialsOptions):
+     def _keep(
+         self, grant: p.Auth.ClientCredentialsGrant, requested_at: float
+     ) -> Mapping[str, str]:
+-        self._header = {
++        self._header = MappingProxyType({
+             c.Api.HEADER_AUTHORIZATION: (
+                 f"{c.Auth.AuthorizationSchemes.BEARER} {grant.access_token}"
+             )
+-        }
++        })
+         self._renew_at = (
+             requested_at + (grant.expires_in or 0) - self.expiry_leeway_seconds
+         )
+diff --git a/src/flext_auth/providers/oauth2_introspection.py b/src/flext_auth/providers/oauth2_introspection.py
+index 6ec5707..ae780c1 100644
+--- a/src/flext_auth/providers/oauth2_introspection.py
++++ b/src/flext_auth/providers/oauth2_introspection.py
+@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
+ from __future__ import annotations
+ 
+ from collections.abc import Mapping
+-from urllib.parse import urlencode, urlparse
++from urllib.parse import quote_plus, urlencode, urlparse
+ 
+ from flext_auth import c, m, p, r, t, u
+ 
+@@ -65,8 +65,9 @@ class FlextAuthOAuth2Introspection:
+                 "OAuth2 client_id and client_secret are required for"
+                 " client_secret_basic",
+             )
++        # RFC 6749, section 2.3.1: both halves are form-encoded first.
+         headers["Authorization"] = u.Api.basic_authorization(
+-            client_id, client_secret.get_secret_value()
++            quote_plus(client_id), quote_plus(client_secret.get_secret_value())
+         )
+         return r[Mapping[str, str]].ok(headers)
+ 
+@@ -106,10 +107,14 @@ class FlextAuthOAuth2Introspection:
+             return r[t.JsonMapping].fail(
+                 f"OAuth2 introspection request failed with status {status}"
+             )
+-        return u.try_(
++        parsed = u.try_(
+             lambda: u.json_mapping_adapter().validate_json(response.content),
+             catch=c.EXC_VALIDATION_VALUE,
+-        ).map_error(lambda error: f"OAuth2 introspection payload is not valid: {error}")
++        )
++        if parsed.failure:
++            # The parser error quotes the payload, which describes the identity.
++            return r[t.JsonMapping].fail("OAuth2 introspection answer is not JSON")
++        return parsed
+ 
+     def _introspection_endpoint(self) -> p.Result[str]:
+         for key in ("introspection_endpoint", "token_introspection_endpoint"):
+diff --git a/src/flext_auth/providers/oauth2_tokens.py b/src/flext_auth/providers/oauth2_tokens.py
+index 9b788a2..b290acb 100644
+--- a/src/flext_auth/providers/oauth2_tokens.py
++++ b/src/flext_auth/providers/oauth2_tokens.py
+@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
+-from datetime import timedelta
++from datetime import UTC, datetime, timedelta
+ from typing import override
+ 
+ from flext_auth import c, m, p, r, t, u
+@@ -40,12 +40,63 @@ class FlextAuthOAuth2Tokens(
+         access_token = credentials.get("access_token")
+         if not isinstance(access_token, str) or not access_token:
+             return r[p.Auth.Token].fail("OAuth2 authentication needs an access_token")
+-        return self.validate_token(access_token).map(
+-            lambda identity: m.Auth.AuthSession(
+-                identity_id=identity.unique_id,
+-                token=access_token,
+-                token_type=c.Auth.TokenTypes.BEARER.value,
+-                expires_at=u.generate_datetime_utc() + timedelta(hours=1),
++        return self._validated_claims(access_token).flat_map(
++            lambda claims: self._identity(claims).flat_map(
++                lambda identity: self._session_expiry(claims).map(
++                    lambda expires_at: m.Auth.AuthSession(
++                        identity_id=identity.unique_id,
++                        token=access_token,
++                        token_type=c.Auth.TokenTypes.BEARER.value,
++                        expires_at=expires_at,
++                    )
++                )
++            )
++        )
++
++    @staticmethod
++    def _session_expiry(claims: t.JsonMapping) -> p.Result[datetime]:
++        """End the session with its token.
++
++        Returns:
++            The instant the issuer states in ``exp``, or one hour from now when it
++            states none, which RFC 7662 allows; failure when ``exp`` is no instant.
++
++        """
++        expiry = claims.get("exp")
++        if expiry is None:
++            return r[datetime].ok(u.generate_datetime_utc() + timedelta(hours=1))
++        if isinstance(expiry, bool) or not isinstance(expiry, (int, float)):
++            return r[datetime].fail("OAuth2 token exp is not a number")
++        return u.try_(
++            lambda: datetime.fromtimestamp(expiry, UTC),
++            catch=(*c.EXC_OS_VALUE, OverflowError),
++        ).map_error(lambda _: "OAuth2 token exp is out of range")
++
++    @staticmethod
++    def _identity(claims: t.JsonMapping) -> p.Result[p.Auth.AuthIdentity]:
++        return r[p.Auth.AuthIdentity].from_validation(
++            {
++                **claims,
++                c.Auth.KEY_CONTACT_DOMAIN: c.Auth.DEFAULT_OAUTH_CONTACT_DOMAIN,
++            },
++            m.Auth.AuthIdentity,
++        )
++
++    def _validated_claims(self, token: str) -> p.Result[t.JsonMapping]:
++        """Read the claims of one valid token.
++
++        Returns:
++            The introspection answer of an active token, or the verified claims
++            when no introspection endpoint is configured.
++
++        """
++        if self._introspection_endpoint().failure:
++            return self._decode_token_claims(token)
++        return self._introspect_token(token).flat_map(
++            lambda claims: (
++                r[t.JsonMapping].ok(claims)
++                if claims.get("active") is True
++                else r[t.JsonMapping].fail("OAuth2 token is inactive")
+             )
+         )
+ 
+@@ -131,32 +182,7 @@ class FlextAuthOAuth2Tokens(
+             or identity mapping fails.
+ 
+         """
+-        introspection_endpoint_result = self._introspection_endpoint()
+-        if introspection_endpoint_result.success:
+-            introspection_result = self._introspect_token(token)
+-            if introspection_result.failure:
+-                return r[p.Auth.AuthIdentity].from_failure(introspection_result)
+-            active_value = introspection_result.value.get("active")
+-            is_active = active_value if isinstance(active_value, bool) else False
+-            if not is_active:
+-                return r[p.Auth.AuthIdentity].fail("OAuth2 token is inactive")
+-            return r[p.Auth.AuthIdentity].from_validation(
+-                {
+-                    **introspection_result.value,
+-                    c.Auth.KEY_CONTACT_DOMAIN: c.Auth.DEFAULT_OAUTH_CONTACT_DOMAIN,
+-                },
+-                m.Auth.AuthIdentity,
+-            )
+-        claims_result = self._decode_token_claims(token)
+-        if claims_result.failure:
+-            return r[p.Auth.AuthIdentity].from_failure(claims_result)
+-        return r[p.Auth.AuthIdentity].from_validation(
+-            {
+-                **claims_result.value,
+-                c.Auth.KEY_CONTACT_DOMAIN: c.Auth.DEFAULT_OAUTH_CONTACT_DOMAIN,
+-            },
+-            m.Auth.AuthIdentity,
+-        )
++        return self._validated_claims(token).flat_map(self._identity)
+ 
+ 
+ __all__: list[str] = ["FlextAuthOAuth2Tokens"]
+diff --git a/tests/unit/test_client_credentials.py b/tests/unit/test_client_credentials.py
+index 8a9a37c..4f94365 100644
+--- a/tests/unit/test_client_credentials.py
++++ b/tests/unit/test_client_credentials.py
+@@ -9,12 +9,26 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
++import json
+ from base64 import b64decode
++from concurrent.futures import ThreadPoolExecutor
++from datetime import UTC, datetime
++from typing import override
+ from urllib.parse import parse_qs
+ 
+ from flext_infra import FlextInfraTestRunner
+ 
+-from tests import FlextAuthClientCredentials, FlextAuthOAuth2Provider, c, m, p, r, t, tm
++from tests import (
++    FlextAuthClientCredentials,
++    FlextAuthOAuth2Provider,
++    c,
++    m,
++    p,
++    r,
++    t,
++    tm,
++    u,
++)
+ 
+ 
+ class TestsFlextAuthClientCredentials:
+@@ -172,5 +186,128 @@ class TestsFlextAuthClientCredentials:
+         )
+         tm.that(self._form(post.received[0])["client_secret"], eq=["secret"])
+ 
++    def test_an_unusable_grant_never_shows_the_token(self) -> None:
++        """The failure of an incomplete answer does not quote it."""
++        source = self._source(self.Issuer(b'{"access_token":"ISSUED"}'))
++        failure = source.call_headers()
++        tm.that(tm.fail(failure), has="token_type", lacks="ISSUED")
++        tm.that(repr(failure), lacks="ISSUED")
++
++    def test_the_issued_header_cannot_be_changed_by_a_caller(self) -> None:
++        """A caller that mutates its answer does not corrupt the next one."""
++        source = self._source(
++            self.Issuer(b'{"access_token":"a","token_type":"Bearer","expires_in":600}')
++        )
++        header = tm.ok(source.call_headers())
++        tm.that(hasattr(header, "__setitem__"), eq=False)
++
++    def test_issuer_parameters_stay_out_of_text(self) -> None:
++        """A client assertion passed as a parameter is not printed."""
++        source = self._source(
++            self.Issuer(b"{}"), parameters={"client_assertion": "SIGNED"}
++        )
++        tm.that(repr(source), lacks="SIGNED")
++        options = tm.instance(source, m.Auth.ClientCredentialsOptions)
++        tm.that(options.model_dump(), lacks=["client_secret", "parameters"])
++
++    @staticmethod
++    def test_a_refused_configuration_never_quotes_the_secret() -> None:
++        """The validation error of a wrong registration hides its input."""
++        with FlextInfraTestRunner.nodes.raises(c.ValidationError) as error:
++            FlextAuthClientCredentials.model_validate({
++                "token_endpoint": "https://issuer.example/token",
++                "client_secret": "PRIVATE",
++                "parameters": {"client_assertion": "SIGNED"},
++            })
++        tm.that(str(error.value), has="client_id", lacks=["PRIVATE", "SIGNED"])
++
++    def test_one_slow_issuer_does_not_stop_another_source(self) -> None:
++        """Each source holds its own lock while its issuer answers."""
++        grant = b'{"access_token":"issued","token_type":"Bearer","expires_in":600}'
++        other = self._source(self.Issuer(grant))
++
++        class SlowIssuer(TestsFlextAuthClientCredentials.Issuer):
++            """Answer only after another source has its own token."""
++
++            @override
++            def request(
++                self, request: p.Api.HttpRequest
++            ) -> p.Result[p.Api.HttpResponse]:
++                """Wait for the other source in another thread.
++
++                Returns:
++                    The prepared response.
++
++                """
++                with ThreadPoolExecutor(max_workers=1) as pool:
++                    tm.ok(pool.submit(other.call_headers).result(timeout=1))
++                return super().request(request)
++
++        tm.ok(self._source(SlowIssuer(grant)).call_headers())
++
++    @FlextInfraTestRunner.nodes.mark.parametrize("stated", [True, False])
++    def test_a_session_ends_with_its_token(self, *, stated: bool) -> None:
++        """``exp`` bounds the session; its absence means one hour."""
++        now = datetime.now(UTC)
++        claims: t.MutableJsonMapping = {"active": True, "sub": "alice"}
++        if stated:
++            claims["exp"] = int(now.timestamp()) + 60
++        peer = self.Issuer(json.dumps(claims).encode())
++        provider = FlextAuthOAuth2Provider(
++            {
++                "client_id": "urn:app:client",
++                "client_secret": "s&cret%=+",
++                "token_endpoint": "https://issuer.example/token",
++                "introspection_endpoint": "https://issuer.example/introspect",
++            },
++            requester=peer,
++        )
++        session = tm.ok(provider.authenticate({"access_token": "opaque"}))
++        lifetime = (session.expires_at - now).total_seconds()
++        tm.that(lifetime, gt=50 if stated else 3500, lt=70 if stated else 3700)
++        tm.that(
++            peer.received[0].headers["Authorization"],
++            eq=u.Api.basic_authorization("urn%3Aapp%3Aclient", "s%26cret%25%3D%2B"),
++        )
++
++    @FlextInfraTestRunner.nodes.mark.parametrize(
++        ("expiry", "reason"),
++        [
++            (1e20, "out of range"),
++            (1e300, "out of range"),
++            ("soon", "not a number"),
++            (True, "not a number"),
++        ],
++    )
++    def test_an_expiry_that_is_no_instant_opens_no_session(
++        self, expiry: float | str, reason: str
++    ) -> None:
++        """An unreadable ``exp`` is a failure, never one hour and never an exception."""
++        answer = json.dumps({"active": True, "sub": "alice", "exp": expiry})
++        provider = FlextAuthOAuth2Provider(
++            {
++                "client_id": "client",
++                "client_secret": "secret",
++                "token_endpoint": "https://issuer.example/token",
++                "introspection_endpoint": "https://issuer.example/introspect",
++            },
++            requester=self.Issuer(answer.encode()),
++        )
++        tm.fail(provider.authenticate({"access_token": "opaque"}), has=reason)
++
++    def test_a_broken_introspection_answer_is_not_quoted(self) -> None:
++        """The failure does not describe the identity it could not read."""
++        provider = FlextAuthOAuth2Provider(
++            {
++                "client_id": "client",
++                "client_secret": "secret",
++                "token_endpoint": "https://issuer.example/token",
++                "introspection_endpoint": "https://issuer.example/introspect",
++            },
++            requester=self.Issuer(b'{"email":"PRIVATE"'),
++        )
++        failure = tm.fail(provider.validate("opaque"))
++        tm.that(failure, has="not JSON", lacks="PRIVATE")
++
+ 
+ __all__: list[str] = ["TestsFlextAuthClientCredentials"]
