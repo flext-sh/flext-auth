@@ -1,0 +1,835 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 39d2450..dba53b0 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -18,8 +18,7 @@ src/flext_oracle_wms/
+ ├── api.py                    # FlextOracleWmsApi facade: execute / api_endpoints / create_*_client
+ ├── errors.py
+ ├── _utilities/
+-│   ├── client.py            # WMS client (held as _client)
+-│   └── http_client.py       # HTTP transport
++│   └── client.py            # WMS client over FlextApi (held as _client)
+ ├── constants.py typings.py protocols.py models.py utilities.py   # AUTO-GENERATED facets
+ └── _models/ _protocols/
+ ```
+@@ -28,7 +27,7 @@ src/flext_oracle_wms/
+ 
+ | Symbol              | Kind  | Location               | Role                                                                                       |
+ | ------------------- | ----- | ---------------------- | ------------------------------------------------------------------------------------------ |
+-| `FlextOracleWmsApi` | class | `api.py`               | facade: `execute`, `api_endpoints`, `create_flext_http_client`, `create_oracle_wms_client` |
++| `FlextOracleWmsApi` | class | `api.py`               | facade: `execute`, `api_endpoints`, `create_oracle_wms_client` |
+ | WMS client          | class | `_utilities/client.py` | REST client (`_client`)                                                                    |
+ 
+ ## Conventions (specific to this package)
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 160987d..1f85677 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -41,7 +41,6 @@ src/flext_oracle_wms/
+ ├── wms_api.py             # API endpoint catalog
+ ├── wms_config.py          # Configuration classes
+ ├── wms_constants.py       # Constants and enums
+-├── http_client.py         # HTTP client wrapper (uses httpx)
+ ├── authentication.py      # Authentication support
+ ├── wms_operations.py      # Operations utilities
+ ├── wms_models.py          # Pydantic models
+diff --git a/docs/development.md b/docs/development.md
+index 01bbdaf..8400f26 100644
+--- a/docs/development.md
++++ b/docs/development.md
+@@ -80,8 +80,8 @@ Current compliance gaps requiring implementation:
+ 
+ #### 1. HTTP Client Compliance (Critical)
+ 
+-HTTP access goes through `FlextOracleWmsApi.create_flext_http_client`; no module
+-under `src/` imports httpx directly.
++HTTP access goes through one client, `u.OracleWms.Client`, over `FlextApi`; no module
++under `src/` imports an HTTP library directly.
+ 
+ #### 2. Class Architecture Compliance (Critical)
+ 
+diff --git a/docs/guides/flext-ecosystem.md b/docs/guides/flext-ecosystem.md
+index eb61cbb..515cac9 100644
+--- a/docs/guides/flext-ecosystem.md
++++ b/docs/guides/flext-ecosystem.md
+@@ -36,8 +36,8 @@ gaps.
+ 
+ #### HTTP Client Compliance (Done)
+ 
+-HTTP access goes through `FlextOracleWmsApi.create_flext_http_client`; no module
+-under `src/` imports httpx directly.
++HTTP access goes through one client, `u.OracleWms.Client`, over `FlextApi`; no module
++under `src/` imports an HTTP library directly.
+ 
+ #### Class Architecture Compliance (Critical)
+ 
+diff --git a/examples/example_03_complete_functionality_showcase.py b/examples/example_03_complete_functionality_showcase.py
+index 83a30f0..85f5c41 100644
+--- a/examples/example_03_complete_functionality_showcase.py
++++ b/examples/example_03_complete_functionality_showcase.py
+@@ -189,7 +189,7 @@ def showcase_4_authentication(settings: FlextOracleWmsSettings) -> None:
+     if validation.failure:
+         raise ValueError(validation.error or "Authentication settings are invalid")
+     authenticator = FlextOracleWmsAuthenticator(auth_config)
+-    _headers_result = authenticator.get_auth_headers()
++    _headers_result = authenticator.call_headers()
+ 
+ 
+ def showcase_5_api_catalog(client: u.OracleWms.Client) -> None:
+diff --git a/src/flext_oracle_wms/_utilities/auth.py b/src/flext_oracle_wms/_utilities/auth.py
+index 8b54455..7fdb2dd 100644
+--- a/src/flext_oracle_wms/_utilities/auth.py
++++ b/src/flext_oracle_wms/_utilities/auth.py
+@@ -6,10 +6,9 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
+-import base64
+ from collections.abc import Mapping
+ 
+-from flext_core import r
++from flext_api import r, u
+ 
+ from flext_oracle_wms import c, p
+ 
+@@ -48,63 +47,42 @@ class FlextOracleWmsUtilitiesAuth:
+         return r[bool].fail(f"Unsupported auth method: {auth_settings.method}")
+ 
+     class Authenticator:
+-        """Oracle WMS authenticator with enterprise patterns."""
++        """Basic credential of one WMS account; satisfies ``p.Api.CallCredentials``."""
+ 
+         def __init__(self, settings: p.OracleWms.AuthSettings) -> None:
+-            """Initialize authenticator with an injected auth value model."""
+-            # NOTE (multi-agent): mro-rn88 — retain the injected AuthSettings value
+-            # model;
+-            # every method consumes it via self._settings (was an unbound bare name).
+-            self._settings: p.OracleWms.AuthSettings = settings
+-            self._token: str | None = None
+-
+-        @property
+-        def normalized_method(self) -> str:
+-            """The auth method in canonical lowercase form (from the model)."""
+-            # NOTE (multi-agent): DRY — consume the model's computed_field, do not
+-            # re-derive (was a duplicate of m.OracleWms.AuthSettings.normalized_method).
+-            # Why: mro-4p0t — computed_field return is str; bind for mypy.
+-            method: str = self._settings.normalized_method
+-            return method
+-
+-        def authenticate(self) -> p.Result[str]:
+-            """Perform authentication.
++            """Keep the account to present.
++
++            Args:
++                settings: Method and account of the WMS environment.
++
++            """
++            self._settings = settings
++
++        def call_headers(self) -> p.Result[Mapping[str, str]]:
++            """Build the ``Authorization`` header of one call.
+ 
+             Returns:
+-                The resulting ``p.Result[str]``.
++                The header, or the reason why the account cannot be presented.
+ 
+             """
+-            basic_method = str(c.OracleWms.OracleWMSAuthMethod.BASIC)
+-            oauth2_method = str(c.OracleWms.OracleWMSAuthMethod.OAUTH2)
+-            if self.normalized_method == basic_method:
+-                if not self._settings.username or not self._settings.password:
+-                    return r[str].fail("Username and password required for basic auth")
+-                credentials = (
+-                    f"{self._settings.username}:{self._settings.password}".encode()
++            settings = self._settings
++            if settings.normalized_method == str(
++                c.OracleWms.OracleWMSAuthMethod.OAUTH2
++            ):
++                return r[Mapping[str, str]].fail("OAuth2 not configured")
++            return (
++                FlextOracleWmsUtilitiesAuth
++                .validate_auth_settings(settings)
++                .flat_map(
++                    lambda _: u.try_(
++                        lambda: u.Api.basic_authorization(
++                            settings.username or "", settings.password or ""
++                        ),
++                        catch=ValueError,
++                    )
+                 )
+-                token = base64.b64encode(credentials).decode("ascii")
+-                self._token = token
+-                return r[str].ok(token)
+-            if self.normalized_method == oauth2_method:
+-                if (
+-                    not self._settings.oauth2_client_id
+-                    or not self._settings.oauth2_client_secret
+-                ):
+-                    return r[str].fail("OAuth2 credentials required")
+-                return r[str].fail("OAuth2 not configured")
+-            return r[str].fail(f"Unsupported auth method: {self._settings.method}")
+-
+-        def get_auth_headers(self) -> p.Result[Mapping[str, str]]:
+-            """Return the authentication headers."""
+-            auth_result = self.authenticate()
+-            if auth_result.failure:
+-                return r[Mapping[str, str]].fail_op("Authentication", auth_result.error)
+-            token = auth_result.value
+-            basic_method = str(c.OracleWms.OracleWMSAuthMethod.BASIC)
+-            auth_scheme = (
+-                "Basic" if self.normalized_method == basic_method else "Bearer"
++                .map(lambda header: {c.Api.HEADER_AUTHORIZATION: header})
+             )
+-            return r[Mapping[str, str]].ok({"Authorization": f"{auth_scheme} {token}"})
+ 
+ 
+ __all__: list[str] = ["FlextOracleWmsUtilitiesAuth"]
+diff --git a/src/flext_oracle_wms/_utilities/client.py b/src/flext_oracle_wms/_utilities/client.py
+index 2e81153..446ebb4 100644
+--- a/src/flext_oracle_wms/_utilities/client.py
++++ b/src/flext_oracle_wms/_utilities/client.py
+@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
+ from __future__ import annotations
+ 
+ from collections.abc import Mapping, Sequence
++from contextlib import ExitStack
+ 
+ from flext_api import FlextApi, FlextApiSettings, r, t, u
+ 
+@@ -30,17 +31,18 @@ class FlextOracleWmsUtilitiesClient:
+             self.settings: FlextOracleWmsSettings = (
+                 settings or FlextOracleWmsSettings.fetch_global()
+             )
+-            default_headers = self._build_default_headers(self.settings)
+-            self._api_config = FlextApiSettings.model_validate({
+-                "Api": {
+-                    "base_url": self.settings.OracleWms.base_url,
+-                    "timeout": int(self.settings.OracleWms.timeout),
+-                    "default_headers": default_headers,
+-                },
+-            })
+-            self._client: FlextApi | None = self._create_api_client()
++            self._client = FlextApi(
++                runtime_settings=FlextApiSettings.model_validate({
++                    "Api": {
++                        "base_url": self.settings.OracleWms.base_url,
++                        "timeout": self.settings.OracleWms.timeout,
++                        "verify_ssl": self.settings.OracleWms.verify_ssl,
++                    },
++                }),
++                credentials=self._credentials(self.settings),
++            )
+             self._discovered_entities: Sequence[str] = []
+-            self._started = False
++            self._pool: ExitStack | None = None
+ 
+         @classmethod
+         def from_auth_settings(
+@@ -85,42 +87,25 @@ class FlextOracleWmsUtilitiesClient:
+             return r[FlextOracleWmsUtilitiesClient.Client].ok(cls(resolved_settings))
+ 
+         @staticmethod
+-        def _build_default_headers(
++        def _credentials(
+             settings: FlextOracleWmsSettings,
+-        ) -> Mapping[str, str]:
+-            """Build default request headers from Oracle WMS auth settings.
++        ) -> p.Api.CallCredentials | None:
++            """Select the credential of the configured account.
+ 
+             Returns:
+-                The resulting ``Mapping[str, str]``.
+-
+-            Raises:
+-                ValueError: If ``auth_headers.failure``.
++                The credential, or none when no account is configured.
+ 
+             """
+             wms = settings.OracleWms
+             if not wms.username and not wms.password:
+-                return {}
+-            resolved_method = wms.auth_method.strip().lower()
+-            auth_settings = m.OracleWms.AuthSettings(
+-                method=resolved_method,
+-                username=wms.username or None,
+-                password=wms.password or None,
++                return None
++            return FlextOracleWmsUtilitiesAuth.Authenticator(
++                m.OracleWms.AuthSettings(
++                    method=wms.auth_method,
++                    username=wms.username or None,
++                    password=wms.password or None,
++                )
+             )
+-            authenticator = (FlextOracleWmsUtilitiesAuth).Authenticator(auth_settings)
+-            auth_headers = authenticator.get_auth_headers()
+-            if auth_headers.failure:
+-                error_message = auth_headers.error or "Invalid Oracle WMS credentials"
+-                raise ValueError(error_message)
+-            return auth_headers.value
+-
+-        def _create_api_client(self) -> FlextApi:
+-            """Create a configured API client for Oracle WMS requests.
+-
+-            Returns:
+-                The resulting ``FlextApi``.
+-
+-            """
+-            return FlextApi(runtime_settings=self._api_config)
+ 
+         @staticmethod
+         def _decode_response_model[T: p.BaseModel](
+@@ -345,30 +330,28 @@ class FlextOracleWmsUtilitiesClient:
+             return self._request(c.Api.Method.PUT, path, headers=headers, body=body)
+ 
+         def start(self) -> p.Result[bool]:
+-            """Start the Oracle WMS client after validating runtime settings.
++            """Open one connection pool for every call until ``stop``.
+ 
+             Returns:
+                 The resulting ``p.Result[bool]``.
+ 
+             """
+-            if self._client is None:
+-                self._client = self._create_api_client()
+-            self._started = True
++            if self._pool is None:
++                pool = ExitStack()
++                pool.enter_context(self._client)
++                self._pool = pool
+             return r[bool].ok(value=True)
+ 
+         def stop(self) -> p.Result[bool]:
+-            """Stop the Oracle WMS client and release the delegated API client.
++            """Release the connection pool, if one is open.
+ 
+             Returns:
+                 The resulting ``p.Result[bool]``.
+ 
+             """
+-            if self._client is not None:
+-                close_fn = getattr(self._client, "close", None)
+-                if callable(close_fn):
+-                    _ = close_fn()
+-                self._client = None
+-            self._started = False
++            pool, self._pool = self._pool, None
++            if pool is not None:
++                pool.close()
+             return r[bool].ok(value=True)
+ 
+         def update_oblpn_tracking_number(
+@@ -398,8 +381,6 @@ class FlextOracleWmsUtilitiesClient:
+             params: t.Api.WebParams | None = None,
+             body: t.Api.RequestBody | None = None,
+         ) -> p.Result[p.Api.HttpResponse]:
+-            if self._client is None:
+-                self._client = self._create_api_client()
+             request_headers: t.MutableStrMapping = {}
+             if headers is not None:
+                 request_headers.update(headers)
+diff --git a/src/flext_oracle_wms/api.py b/src/flext_oracle_wms/api.py
+index 075284a..0b471f8 100644
+--- a/src/flext_oracle_wms/api.py
++++ b/src/flext_oracle_wms/api.py
+@@ -65,33 +65,6 @@ class FlextOracleWmsApi(s[bool]):
+             for name, payload in c.OracleWms.API_ENDPOINTS.items()
+         }
+ 
+-    @staticmethod
+-    def create_flext_http_client(
+-        base_url: str,
+-        timeout: float = 30.0,
+-        headers: Mapping[str, str] | None = None,
+-        *,
+-        verify_ssl: bool = True,
+-    ) -> u.OracleWms.HttpClient:
+-        """Create FlextHttpClient instance.
+-
+-        Args:
+-            base_url: Base URL of the WMS REST API.
+-            timeout: Request timeout in seconds.
+-            headers: Optional default request headers.
+-            verify_ssl: Whether to verify TLS certificates.
+-
+-        Returns:
+-            The resulting ``u.OracleWms.HttpClient``.
+-
+-        """
+-        return u.OracleWms.HttpClient(
+-            base_url=base_url,
+-            timeout=timeout,
+-            headers=headers,
+-            verify_ssl=verify_ssl,
+-        )
+-
+     @staticmethod
+     def create_oracle_wms_client(
+         settings: p.OracleWms.AuthSettings,
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 4428cde..8967da5 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -9,7 +9,7 @@ from __future__ import annotations
+ 
+ import pytest
+ 
+-from tests import FlextOracleWmsApi, FlextOracleWmsSettings, c, config, p, settings, u
++from tests import FlextOracleWmsApi, FlextOracleWmsSettings, c, config, p, settings
+ 
+ 
+ @pytest.fixture(name="settings")
+@@ -46,21 +46,3 @@ def oracle_wms_config() -> p.OracleWms.Config:
+ def oracle_wms_api(oracle_wms_settings: FlextOracleWmsSettings) -> FlextOracleWmsApi:
+     """Return the real public composition root with injected settings."""
+     return FlextOracleWmsApi(settings=oracle_wms_settings)
+-
+-
+-@pytest.fixture
+-def oracle_wms_http_client(
+-    oracle_wms_settings: FlextOracleWmsSettings,
+-) -> u.OracleWms.HttpClient:
+-    """Create the public HTTP client from the runtime settings owner.
+-
+-    Returns:
+-        The resulting ``u.OracleWms.HttpClient``.
+-
+-    """
+-    runtime = oracle_wms_settings.OracleWms
+-    return FlextOracleWmsApi.create_flext_http_client(
+-        base_url=runtime.base_url,
+-        timeout=runtime.timeout,
+-        verify_ssl=runtime.verify_ssl,
+-    )
+diff --git a/tests/unit/test_api.py b/tests/unit/test_api.py
+index 7cbb016..9fb9489 100644
+--- a/tests/unit/test_api.py
++++ b/tests/unit/test_api.py
+@@ -68,28 +68,6 @@ class TestsFlextOracleWmsApi:
+             tm.that(endpoint.path, truth=True)
+             tm.that(endpoint.method, truth=True)
+ 
+-    @staticmethod
+-    @pytest.mark.parametrize(
+-        ("base_url", "timeout", "verify_ssl"),
+-        [("http://wms.example", 30.0, True), ("https://secure.wms", 5.5, False)],
+-    )
+-    def test_create_flext_http_client_honors_arguments(
+-        base_url: str,
+-        timeout: float,
+-        *,
+-        verify_ssl: bool,
+-    ) -> None:
+-        """create_flext_http_client builds a client reflecting given config."""
+-        client = FlextOracleWmsApi.create_flext_http_client(
+-            base_url,
+-            timeout=timeout,
+-            verify_ssl=verify_ssl,
+-        )
+-
+-        tm.that(client, is_=u.OracleWms.HttpClient)
+-        tm.that(client.base_url, eq=base_url)
+-        tm.that(client.timeout, eq=timeout)
+-
+     @staticmethod
+     def test_create_oracle_wms_client_succeeds_from_auth_settings() -> None:
+         """create_oracle_wms_client returns a successful client result."""
+@@ -104,21 +82,17 @@ class TestsFlextOracleWmsApi:
+ 
+     @staticmethod
+     @pytest.mark.slow
+-    def test_http_factory_preserves_request_url_and_headers_on_the_wire() -> None:
+-        """The public factory sends configured headers through native HTTP."""
+-        seen: list[tuple[str, str | None, str | None]] = []
+-        payload = b'{"ok":true}'
++    def test_the_account_goes_only_to_the_configured_instance() -> None:
++        """The account reaches the WMS host and never another origin."""
++        seen: list[tuple[str, str | None]] = []
++        payload = b'{"entities":["company"]}'
+ 
+         class Handler(BaseHTTPRequestHandler):
+             """Serve the native HTTP transport fixture."""
+ 
+             def do_GET(self) -> None:
+                 """Record request metadata and return a JSON response."""
+-                seen.append((
+-                    self.path,
+-                    self.headers.get("Authorization"),
+-                    self.headers.get("X-WMS-Scope"),
+-                ))
++                seen.append((self.path, self.headers.get("Authorization")))
+                 self.send_response(200)
+                 self.send_header("Content-Type", "application/json")
+                 self.send_header("Content-Length", str(len(payload)))
+@@ -126,27 +100,33 @@ class TestsFlextOracleWmsApi:
+                 self.wfile.write(payload)
+ 
+         host = "127.0.0.1"
+-        authorization = f"Bearer {c.Tests.GENERIC_SECRET}"
+-        with ThreadingHTTPServer((host, 0), Handler) as server:
+-            thread = Thread(target=server.serve_forever, daemon=True)
+-            thread.start()
+-            try:
+-                with FlextOracleWmsApi.create_flext_http_client(
+-                    f"http://{host}:{server.server_port}/wms",
+-                    timeout=5.5,
+-                    headers={
+-                        "Authorization": authorization,
+-                        "X-WMS-Scope": "default",
++        with (
++            ThreadingHTTPServer((host, 0), Handler) as server,
++            ThreadingHTTPServer((host, 0), Handler) as other,
++        ):
++            for peer in (server, other):
++                Thread(target=peer.serve_forever, daemon=True).start()
++            client = u.OracleWms.Client(
++                FlextOracleWmsSettings.model_validate({
++                    "OracleWms": {
++                        "base_url": f"http://{host}:{server.server_port}/wms",
++                        "username": "test_user",
++                        "password": c.Tests.BASIC_PASSWORD,
++                        "timeout": 5.5,
+                     },
+-                ) as client:
+-                    result = client.get(
+-                        "probe",
+-                        headers={"X-WMS-Scope": "request"},
+-                    )
++                })
++            )
++            try:
++                tm.ok(client.start())
++                entities = client.discover_entities()
++                tm.ok(client.get(f"http://{host}:{other.server_port}/link"))
++                tm.ok(client.stop())
+             finally:
+                 server.shutdown()
+-                thread.join()
++                other.shutdown()
+ 
+-        tm.ok(result)
+-        tm.that(result.unwrap(), eq={"ok": True})
+-        tm.that(seen, eq=[("/wms/probe", authorization, "request")])
++        tm.ok(entities, eq=["company"])
++        tm.that(
++            seen,
++            eq=[("/wms/entities", f"Basic {c.Tests.BASIC_TOKEN}"), ("/link", None)],
++        )
+diff --git a/tests/unit/test_authentication.py b/tests/unit/test_authentication.py
+index cb6ed2e..fc7d9d2 100644
+--- a/tests/unit/test_authentication.py
++++ b/tests/unit/test_authentication.py
+@@ -2,8 +2,8 @@
+ 
+ Asserts the observable public contract of the Oracle WMS auth surface:
+ ``m.OracleWms.AuthSettings`` (fields, defaults, ``normalized_method``,
+-``validate_business_rules``), the ``Authenticator`` (``authenticate`` /
+-``get_auth_headers`` returning ``r[T]``), and ``Client.from_auth_settings``.
++``validate_business_rules``), the ``Authenticator`` as a credential port, and
++``Client.from_auth_settings``.
+ No private attribute access, no patching of the unit under test.
+ 
+ Copyright (c) 2026 FLEXT Team. All rights reserved.
+@@ -159,59 +159,38 @@ class TestsFlextOracleWmsAuthentication:
+         error = tm.fail(result)
+         tm.that(error.lower(), has=expected_fragment)
+ 
+-    # ---- Authenticator.authenticate contract ----------------------------
++    # ---- Authenticator as a credential port ------------------------------
+ 
+     @staticmethod
+-    def test_authenticator_behavior_reflects_its_settings() -> None:
+-        """The authenticator's public behavior reflects the injected settings."""
+-        settings = m.OracleWms.AuthSettings(
+-            method=_Method.BASIC,
+-            username="test_user",
+-            password=c.Tests.BASIC_PASSWORD,
+-        )
+-        authenticator = u.OracleWms.Authenticator(settings)
+-        # NOTE (multi-agent): auth lane keeps the injected settings private
+-        # (``_settings``); retention is asserted via observable public behavior.
+-        tm.that(authenticator.normalized_method, eq=settings.normalized_method)
+-        tm.that(authenticator.authenticate().unwrap(), eq=c.Tests.BASIC_TOKEN)
+-
+-    @staticmethod
+-    def test_basic_authenticate_returns_deterministic_token() -> None:
+-        """Basic auth yields the base64 user:password token."""
+-        settings = m.OracleWms.AuthSettings(
+-            method=_Method.BASIC,
+-            username="test_user",
+-            password=c.Tests.BASIC_PASSWORD,
++    def test_the_account_is_presented_as_a_basic_credential() -> None:
++        """The credential port answers the RFC 7617 header of the account."""
++        credential: p.Api.CallCredentials = u.OracleWms.Authenticator(
++            m.OracleWms.AuthSettings(
++                method=_Method.BASIC,
++                username="test_user",
++                password=c.Tests.BASIC_PASSWORD,
++            )
+         )
+-        authenticator = u.OracleWms.Authenticator(settings)
+-        result = authenticator.authenticate()
+-        tm.ok(result)
+-        tm.that(result.unwrap(), eq=c.Tests.BASIC_TOKEN)
+-
+-    @staticmethod
+-    def test_basic_authenticate_is_idempotent() -> None:
+-        """Repeated basic authentication yields the same token."""
+-        settings = m.OracleWms.AuthSettings(
+-            method=_Method.BASIC,
+-            username="test_user",
+-            password=c.Tests.BASIC_PASSWORD,
++        tm.ok(
++            credential.call_headers(),
++            eq={"Authorization": f"Basic {c.Tests.BASIC_TOKEN}"},
+         )
+-        authenticator = u.OracleWms.Authenticator(settings)
+-        first = authenticator.authenticate()
+-        second = authenticator.authenticate()
+-        tm.that(first.unwrap(), eq=second.unwrap())
+ 
+     @staticmethod
+     @pytest.mark.parametrize(
+-        ("settings", "expected_error"),
++        ("settings", "reason"),
+         [
+             (
+                 m.OracleWms.AuthSettings(method=_Method.BASIC),
+-                "Username and password required for basic auth",
++                "requires username and password",
+             ),
+             (
+-                m.OracleWms.AuthSettings(method=_Method.OAUTH2),
+-                "OAuth2 credentials required",
++                m.OracleWms.AuthSettings(
++                    method=_Method.BASIC,
++                    username="tenant:user",
++                    password=c.Tests.GENERIC_SECRET,
++                ),
++                "cannot contain a colon",
+             ),
+             (
+                 m.OracleWms.AuthSettings(
+@@ -221,52 +200,18 @@ class TestsFlextOracleWmsAuthentication:
+                 ),
+                 "OAuth2 not configured",
+             ),
++            (
++                m.OracleWms.AuthSettings(method=_Method.API_KEY),
++                "Unsupported auth method",
++            ),
+         ],
+     )
+-    def test_authenticate_failure_carries_reason(
+-        settings: p.OracleWms.AuthSettings,
+-        expected_error: str,
++    def test_an_account_that_cannot_be_presented_is_a_failure(
++        settings: p.OracleWms.AuthSettings, reason: str
+     ) -> None:
+-        """Failed authentication surfaces the precise reason."""
+-        authenticator = u.OracleWms.Authenticator(settings)
+-        result = authenticator.authenticate()
+-        tm.fail(result)
+-        tm.that(result.error, eq=expected_error)
+-
+-    @staticmethod
+-    def test_authenticate_rejects_unsupported_method() -> None:
+-        """A method that is neither basic nor oauth2 is rejected."""
+-        settings = m.OracleWms.AuthSettings(method=_Method.API_KEY)
+-        result = u.OracleWms.Authenticator(settings).authenticate()
+-        error = tm.fail(result)
+-        tm.that(error.lower(), has="unsupported auth method")
+-
+-    # ---- Authenticator.get_auth_headers contract ------------------------
+-
+-    @staticmethod
+-    def test_basic_headers_carry_basic_authorization() -> None:
+-        """Successful basic auth builds a Basic Authorization header."""
+-        settings = m.OracleWms.AuthSettings(
+-            method=_Method.BASIC,
+-            username="test_user",
+-            password=c.Tests.BASIC_PASSWORD,
+-        )
+-        authenticator = u.OracleWms.Authenticator(settings)
+-        result = authenticator.get_auth_headers()
+-        tm.ok(result)
+-        tm.that(
+-            result.unwrap(),
+-            eq={"Authorization": f"Basic {c.Tests.BASIC_TOKEN}"},
+-        )
+-
+-    @staticmethod
+-    def test_headers_fail_when_authentication_fails() -> None:
+-        """Header building propagates the underlying auth failure."""
+-        settings = m.OracleWms.AuthSettings(method=_Method.BASIC)
+-        authenticator = u.OracleWms.Authenticator(settings)
+-        result = authenticator.get_auth_headers()
+-        tm.fail(result)
+-        tm.that(result.error, none=False)
++        """The reason reaches the caller and never carries the secret."""
++        failure = tm.fail(u.OracleWms.Authenticator(settings).call_headers())
++        tm.that(failure, has=reason, lacks=c.Tests.GENERIC_SECRET)
+ 
+     # ---- Client.from_auth_settings contract -----------------------------
+ 
+diff --git a/tests/unit/test_authentication_core.py b/tests/unit/test_authentication_core.py
+index 27bee3a..e0c0e9f 100644
+--- a/tests/unit/test_authentication_core.py
++++ b/tests/unit/test_authentication_core.py
+@@ -7,8 +7,6 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
+-import base64
+-
+ import pytest
+ 
+ from tests import c, m, p, tm, u
+@@ -18,7 +16,7 @@ _AuthMethod = c.OracleWms.OracleWMSAuthMethod
+ 
+ @pytest.mark.unit
+ class TestsFlextOracleWmsAuthenticationCore:
+-    """Public-contract behavior of Oracle WMS auth settings, authenticator, client."""
++    """Public-contract behavior of Oracle WMS auth settings and client."""
+ 
+     @pytest.fixture
+     @staticmethod
+@@ -152,104 +150,6 @@ class TestsFlextOracleWmsAuthenticationCore:
+         tm.fail(result)
+         tm.that(result.error, eq=expected_error)
+ 
+-    # --- Authenticator.authenticate --------------------------------------
+-
+-    @staticmethod
+-    def test_authenticator_behavior_reflects_its_settings(
+-        basic_settings: p.OracleWms.AuthSettings,
+-    ) -> None:
+-        """The authenticator's public behavior reflects the injected settings."""
+-        authenticator = u.OracleWms.Authenticator(basic_settings)
+-        # NOTE (multi-agent): auth lane keeps the injected settings private
+-        # (``_settings``); retention is asserted via observable public behavior.
+-        tm.that(authenticator.normalized_method, eq=basic_settings.normalized_method)
+-        tm.that(authenticator.authenticate().unwrap(), eq=c.Tests.BASIC_TOKEN)
+-
+-    @staticmethod
+-    def test_authenticate_basic_yields_decodable_credentials(
+-        basic_settings: p.OracleWms.AuthSettings,
+-    ) -> None:
+-        """BASIC authentication returns a base64 token decoding to user:password."""
+-        authenticator = u.OracleWms.Authenticator(basic_settings)
+-        result = authenticator.authenticate()
+-        tm.ok(result)
+-        token = result.unwrap()
+-        tm.that(token, eq=c.Tests.BASIC_TOKEN)
+-        tm.that(
+-            base64.b64decode(token).decode(),
+-            eq=f"{c.Tests.BASIC_USERNAME}:{c.Tests.BASIC_PASSWORD}",
+-        )
+-
+-    @staticmethod
+-    def test_authenticate_is_idempotent(
+-        basic_settings: p.OracleWms.AuthSettings,
+-    ) -> None:
+-        """Repeated authentication yields the same token for the same credentials."""
+-        authenticator = u.OracleWms.Authenticator(basic_settings)
+-        first = authenticator.authenticate()
+-        second = authenticator.authenticate()
+-        tm.ok(first)
+-        tm.ok(second)
+-        tm.that(first.unwrap(), eq=second.unwrap())
+-
+-    @staticmethod
+-    @pytest.mark.parametrize(
+-        ("settings", "expected_error"),
+-        [
+-            (
+-                m.OracleWms.AuthSettings(method=_AuthMethod.BASIC),
+-                "Username and password required for basic auth",
+-            ),
+-            (
+-                m.OracleWms.AuthSettings(method=_AuthMethod.OAUTH2),
+-                "OAuth2 credentials required",
+-            ),
+-            (
+-                m.OracleWms.AuthSettings(
+-                    method=_AuthMethod.OAUTH2,
+-                    oauth2_client_id="id",
+-                    oauth2_client_secret=c.Tests.GENERIC_SECRET,
+-                ),
+-                "OAuth2 not configured",
+-            ),
+-            (
+-                m.OracleWms.AuthSettings(method=_AuthMethod.BEARER),
+-                "Unsupported auth method: bearer",
+-            ),
+-        ],
+-    )
+-    def test_authenticate_failure_carries_specific_error(
+-        settings: p.OracleWms.AuthSettings,
+-        expected_error: str,
+-    ) -> None:
+-        """Every unauthenticatable configuration fails with a precise message."""
+-        authenticator = u.OracleWms.Authenticator(settings)
+-        result = authenticator.authenticate()
+-        tm.fail(result)
+-        tm.that(result.error, eq=expected_error)
+-
+-    # --- Authenticator.get_auth_headers ----------------------------------
+-
+-    @staticmethod
+-    def test_get_auth_headers_basic_emits_basic_scheme(
+-        basic_settings: p.OracleWms.AuthSettings,
+-    ) -> None:
+-        """BASIC headers carry the token under an 'Authorization: Basic' entry."""
+-        authenticator = u.OracleWms.Authenticator(basic_settings)
+-        result = authenticator.get_auth_headers()
+-        tm.ok(result)
+-        headers = result.unwrap()
+-        tm.that(headers, eq={"Authorization": f"Basic {c.Tests.BASIC_TOKEN}"})
+-
+-    @staticmethod
+-    def test_get_auth_headers_propagates_authentication_failure() -> None:
+-        """Header derivation fails when the underlying authentication fails."""
+-        settings = m.OracleWms.AuthSettings(method=_AuthMethod.BASIC)
+-        authenticator = u.OracleWms.Authenticator(settings)
+-        result = authenticator.get_auth_headers()
+-        tm.fail(result)
+-        tm.that(result.error, none=False)
+-
+     # --- Client.from_auth_settings ---------------------------------------
+ 
+     @staticmethod
+diff --git a/tests/unit/test_wms_client.py b/tests/unit/test_wms_client.py
+index f07aae5..a1709cb 100644
+--- a/tests/unit/test_wms_client.py
++++ b/tests/unit/test_wms_client.py
+@@ -7,29 +7,12 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
+-from typing import TYPE_CHECKING
+-
+ from tests import FlextOracleWmsApi, config, m, tm
+ 
+-if TYPE_CHECKING:
+-    from tests import FlextOracleWmsSettings, u
+-
+ 
+ class TestsFlextOracleWmsWmsClient:
+     """Observable client behavior exposed by the public API facade."""
+ 
+-    @staticmethod
+-    def test_http_client_projects_runtime_settings(
+-        oracle_wms_settings: FlextOracleWmsSettings,
+-        oracle_wms_http_client: u.OracleWms.HttpClient,
+-    ) -> None:
+-        """The public factory consumes the typed runtime settings owner."""
+-        runtime = oracle_wms_settings.OracleWms
+-
+-        tm.that(oracle_wms_http_client.base_url, eq=runtime.base_url.rstrip("/"))
+-        tm.that(oracle_wms_http_client.timeout, eq=runtime.timeout)
+-        tm.that(oracle_wms_http_client.verify_ssl, eq=runtime.verify_ssl)
+-
+     @staticmethod
+     def test_endpoint_catalog_projects_validated_config() -> None:
+         """The public endpoint catalog is a typed projection of config."""

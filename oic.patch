@@ -1,0 +1,868 @@
+diff --git a/src/flext_oracle_oic/base.py b/src/flext_oracle_oic/base.py
+index b0ed978..e928237 100644
+--- a/src/flext_oracle_oic/base.py
++++ b/src/flext_oracle_oic/base.py
+@@ -13,7 +13,6 @@ from __future__ import annotations
+ from collections.abc import Mapping, Sequence
+ from typing import TYPE_CHECKING, Annotated, Self, override
+ 
+-from flext_api import FlextApi, FlextApiSettings
+ from flext_core import FlextService
+ 
+ from flext_oracle_oic import (
+@@ -35,7 +34,7 @@ class FlextOracleOicServiceBase(FlextService[Sequence[p.OracleOic.OICIntegration
+     """Base service providing shared infrastructure for all OIC service mixins.
+ 
+     Provides:
+-    - Client lifecycle management (_get_client, _initialize_components)
++    - Client lifecycle management (_get_client)
+     - Value normalization helpers (_as_text, _to_general_value)
+     - Context manager support
+     - Settings access
+@@ -48,15 +47,8 @@ class FlextOracleOicServiceBase(FlextService[Sequence[p.OracleOic.OICIntegration
+         ),
+     ] = m.Field(default_factory=FlextOracleOicSettings.fetch_global)
+     _client: FlextOracleOicClient | None = m.PrivateAttr(default=None)
+-    _monitoring_client: FlextApi | None = m.PrivateAttr(default=None)
+     _authenticator: t.JsonValue | None = m.PrivateAttr(default=None)
+ 
+-    @override
+-    def model_post_init(self, __context: Mapping[str, t.Scalar] | None, /) -> None:
+-        """Initialize private client state from the validated settings."""
+-        super().model_post_init(__context)
+-        self._initialize_components()
+-
+     def __enter__(self) -> Self:
+         """Enter the service session; the OIC client is created on first use.
+ 
+@@ -307,48 +299,6 @@ class FlextOracleOicServiceBase(FlextService[Sequence[p.OracleOic.OICIntegration
+             .flat_map(lambda _: token_url_validation)
+         )
+ 
+-    def _initialize_components(self) -> None:
+-        """Initialize service components.
+-
+-        Raises:
+-            EXC_NETWORK_TYPE: Re-raised when monitoring client initialization
+-                fails.
+-
+-        """
+-        try:
+-            self._initialize_monitoring_client()
+-        except c.EXC_NETWORK_TYPE:
+-            u.fetch_logger(__name__).exception(
+-                "Failed to initialize service components",
+-            )
+-            raise
+-
+-    def _initialize_monitoring_client(self) -> None:
+-        """Initialize the monitoring client when monitoring is enabled."""
+-        if not self.oic_settings.OracleOic.enable_monitoring:
+-            return
+-        auth_token: str | None = None
+-        if self._authenticator:
+-            refresh_fn = getattr(self._authenticator, "refresh_token", None)
+-            if callable(refresh_fn):
+-                refreshed = refresh_fn()
+-                auth_token = refreshed if isinstance(refreshed, str) else None
+-        auth_headers: t.JsonMapping = {
+-            "Authorization": f"Bearer {auth_token or ''}",
+-            "Content-Type": "application/json",
+-        }
+-        api_config = FlextApiSettings.model_validate({
+-            "base_url": self.oic_settings.OracleOic.base_url,
+-            "timeout": self.oic_settings.OracleOic.request_timeout,
+-            "max_retries": self.oic_settings.OracleOic.max_retries,
+-            "verify_ssl": self.oic_settings.OracleOic.verify_ssl,
+-            "default_headers": auth_headers,
+-            "headers": auth_headers,
+-            "log_requests": False,
+-            "log_responses": False,
+-        })
+-        self._monitoring_client = FlextApi(runtime_settings=api_config)
+-
+ 
+ s = FlextOracleOicServiceBase
+ 
+diff --git a/src/flext_oracle_oic/ext_client.py b/src/flext_oracle_oic/ext_client.py
+index 1e71185..e0f0b68 100644
+--- a/src/flext_oracle_oic/ext_client.py
++++ b/src/flext_oracle_oic/ext_client.py
+@@ -11,13 +11,12 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
+-import base64
+ from collections.abc import Mapping, MutableSequence, Sequence
+ from http import HTTPStatus
+ from typing import TYPE_CHECKING, Self
+-from urllib.parse import urlencode
+ 
+ from flext_api import FlextApi, FlextApiSettings
++from flext_auth import FlextAuthClientCredentials
+ 
+ from flext_oracle_oic import c, p, r, t, u
+ 
+@@ -47,17 +46,37 @@ class FlextOracleOicClient:
+         """
+         self.connection_config = connection_config
+         self.auth_config = auth_config
+-        self.logger = u.fetch_logger(f"{__name__}.{self.__class__.__name__}")
+-        self._client: FlextApi | None = None
+-        self._access_token: str | None = None
++        self._api = FlextApi(
++            runtime_settings=FlextApiSettings.model_validate({
++                "Api": {
++                    "base_url": (
++                        f"{connection_config.base_url.rstrip('/')}"
++                        f"/ic/api/{connection_config.api_version}"
++                    ),
++                    "timeout": connection_config.request_timeout,
++                    "verify_ssl": connection_config.verify_ssl,
++                    "default_headers": {
++                        c.Api.HEADER_CONTENT_TYPE: c.Api.ContentType.JSON.value,
++                        c.Api.HEADER_ACCEPT: c.Api.ContentType.JSON.value,
++                    },
++                },
++            }),
++            credentials=FlextAuthClientCredentials(
++                token_endpoint=auth_config.oauth_token_url,
++                client_id=auth_config.oauth_client_id,
++                client_secret=auth_config.oauth_client_secret,
++                scope=self._token_scope(auth_config),
++            ),
++        )
+ 
+     def __enter__(self) -> Self:
+-        """Enter the context-managed client session.
++        """Reuse one connection pool until exit.
+ 
+         Returns:
+             The client instance itself.
+ 
+         """
++        self._api.__enter__()
+         return self
+ 
+     def __exit__(
+@@ -70,12 +89,22 @@ class FlextOracleOicClient:
+         self.close()
+ 
+     def close(self) -> None:
+-        """Close the underlying HTTP session when one was opened."""
+-        if self._client is not None:
+-            close_fn = getattr(self._client, "close", None)
+-            if callable(close_fn):
+-                close_fn()
+-            self._client = None
++        """Release the connection pool, if one is open."""
++        self._api.close()
++
++    @staticmethod
++    def _token_scope(auth_config: p.OracleOic.OICAuthConfig) -> str:
++        """Compose the scope the identity service expects for one OIC instance.
++
++        Returns:
++            Both fragments of the audience, or the configured scope without one.
++
++        """
++        audience = auth_config.oauth_client_aud
++        if audience:
++            resource_aud = f"{audience}:443urn:opc:resource:consumer:all"
++            return f"{resource_aud} {audience}:443/ic/api/"
++        return auth_config.oauth_scope or "urn:opc:resource:consumer:all"
+ 
+     def create_connection(
+         self,
+@@ -118,18 +147,6 @@ class FlextOracleOicClient:
+             json=integration_data,
+         )
+ 
+-    def encode_client_credentials(self) -> str:
+-        """Encode the client credentials for HTTP Basic authentication.
+-
+-        Returns:
+-            Base64-encoded ``client_id:client_secret`` string.
+-
+-        """
+-        client_id = self.auth_config.oauth_client_id
+-        client_secret = self.auth_config.oauth_client_secret.get_secret_value()
+-        credentials = f"{client_id}:{client_secret}"
+-        return base64.b64encode(credentials.encode()).decode()
+-
+     def execute_file_transfer(
+         self,
+         integration_id: str,
+@@ -181,21 +198,6 @@ class FlextOracleOicClient:
+         )
+         return result.unwrap()
+ 
+-    def fetch_access_token(self) -> p.Result[str]:
+-        """Fetch an OAuth2 access token using the client credentials flow.
+-
+-        Returns:
+-            Result wrapping the stored access token.
+-
+-        """
+-        return (
+-            self
+-            ._prepare_oauth_request()
+-            .flat_map(self._execute_token_request)
+-            .flat_map(self._parse_token_response)
+-            .map(self._store_and_return_token)
+-        )
+-
+     def fetch_connections(
+         self,
+         type_filter: Sequence[str] | None = None,
+@@ -257,22 +259,6 @@ class FlextOracleOicClient:
+         """
+         return self.paginate_request("/lookups", page_size=page_size)
+ 
+-    def compute_oauth_request_body(self) -> Mapping[str, str]:
+-        """Compute the OAuth2 request body for the client credentials flow.
+-
+-        Returns:
+-            Mapping holding the grant type and the resolved scope.
+-
+-        """
+-        audience = self.auth_config.oauth_client_aud
+-        if audience:
+-            resource_aud = f"{audience}:443urn:opc:resource:consumer:all"
+-            api_aud = f"{audience}:443/ic/api/"
+-            scope = f"{resource_aud} {api_aud}"
+-        else:
+-            scope = self.auth_config.oauth_scope or "urn:opc:resource:consumer:all"
+-        return {"grant_type": "client_credentials", "scope": scope}
+-
+     def fetch_packages(
+         self,
+         page_size: int = 100,
+@@ -307,55 +293,48 @@ class FlextOracleOicClient:
+             Result wrapping the parsed OIC response payload or an HTTP failure.
+ 
+         """
+-        # Why: annotate explicitly so pyrefly binds the flat_map generic to
+-        # FlextApi instead of leaving the ternary's join implicit (was
+-        # flagged implicit-any-lambda on the downstream `client` parameter).
+-        client_result: p.Result[FlextApi] = (
+-            r[FlextApi].ok(self._client)
+-            if self._client is not None
+-            else self._create_authenticated_client()
++        return self.request(method, endpoint, json, request_kwargs).flat_map(
++            self._parse_api_response
+         )
+-        return client_result.flat_map(
+-            lambda client: self._execute_api_request(
+-                client,
+-                method,
+-                endpoint,
+-                json,
+-                request_kwargs,
+-            ),
+-        ).flat_map(self._parse_api_response)
+ 
+-    def paginate_request(
++    def request(
+         self,
++        method: str,
+         endpoint: str,
+-        page_size: int = 100,
+-        params: Mapping[str, str] | None = None,
+-    ) -> p.Result[Sequence[t.JsonMapping]]:
+-        """Paginate through OIC API responses, translating network exceptions.
++        json: t.JsonMapping | None = None,
++        request_kwargs: t.Api.RequestKwargs | None = None,
++    ) -> p.Result[p.Api.HttpResponse]:
++        """Send one authenticated request and return the answer as received.
+ 
+         Args:
+-            endpoint: Endpoint path relative to the OIC base URL.
+-            page_size: Number of records requested per page.
+-            params: Optional query parameters applied to every page request.
++            method: HTTP method name.
++            endpoint: Path relative to the OIC API, or an absolute URL of the instance.
++            json: Optional JSON payload.
++            request_kwargs: Optional transport kwargs passed to the API facade.
+ 
+         Returns:
+-            Result wrapping all collected records.
++            The response of any status, or the credential or transport failure.
+ 
+         """
+-        try:
+-            return self._paginate_request(endpoint, page_size, params)
+-        except c.EXC_NETWORK_TYPE as exc:
+-            error_msg = f"OIC pagination failed: {exc}"
+-            self.logger.exception(error_msg)
+-            return r[Sequence[t.JsonMapping]].fail(error_msg, exception=exc)
+-
+-    def _paginate_request(
++        return (
++            u.Api.RequestUtils
++            .build_request_payload(
++                method=method.upper(),
++                url=endpoint,
++                data=None if json is None else dict(json),
++                request_kwargs=request_kwargs,
++            )
++            .flat_map(self._api.request)
++            .map_error(lambda error: f"Request failed: {error}")
++        )
++
++    def paginate_request(
+         self,
+         endpoint: str,
+-        page_size: int,
+-        params: Mapping[str, str] | None,
++        page_size: int = 100,
++        params: Mapping[str, str] | None = None,
+     ) -> p.Result[Sequence[t.JsonMapping]]:
+-        """Paginate through OIC API responses without exception translation.
++        """Read every page of one OIC collection.
+ 
+         Args:
+             endpoint: Endpoint path relative to the OIC base URL.
+@@ -412,177 +391,6 @@ class FlextOracleOicClient:
+         json_data = u.json_dict_adapter().validate_python(integration_data)
+         return self.make_request(c.OracleOic.API.Method.PUT, endpoint, json=json_data)
+ 
+-    def _build_client_with_token(self, token: str) -> p.Result[FlextApi]:
+-        """Build an API client carrying the given access token.
+-
+-        Args:
+-            token: OAuth2 access token placed in the Authorization header.
+-
+-        Returns:
+-            Result wrapping the constructed client.
+-
+-        """
+-        try:
+-            base_url = (
+-                f"{self.connection_config.base_url.rstrip('/')}"
+-                f"/ic/api/{self.connection_config.api_version}"
+-            )
+-            api_config = FlextApiSettings.model_validate({
+-                "Api": {
+-                    "base_url": base_url,
+-                    "timeout": self.connection_config.request_timeout,
+-                    "default_headers": {
+-                        "Authorization": f"Bearer {token}",
+-                        "Content-Type": "application/json",
+-                        "Accept": "application/json",
+-                    },
+-                },
+-            })
+-            client = FlextApi(runtime_settings=api_config)
+-            self._client = client
+-            return r[FlextApi].ok(client)
+-        except c.EXC_NETWORK_TYPE as exc:
+-            error_msg = f"Failed to create authenticated client: {exc}"
+-            self.logger.exception(error_msg)
+-            return r[FlextApi].fail(error_msg, exception=exc)
+-
+-    def _create_authenticated_client(self) -> p.Result[FlextApi]:
+-        """Create a new authenticated API client.
+-
+-        Returns:
+-            Result wrapping the constructed client.
+-
+-        """
+-        return self.fetch_access_token().flat_map(self._build_client_with_token)
+-
+-    def _execute_api_request(
+-        self,
+-        client: FlextApi,
+-        method: str,
+-        endpoint: str,
+-        json: t.JsonMapping | None,
+-        request_kwargs: t.Api.RequestKwargs | None = None,
+-    ) -> p.Result[p.Api.HttpResponse]:
+-        """Execute the actual API request, translating network exceptions.
+-
+-        Args:
+-            client: flext-api client used to perform the request.
+-            method: HTTP method name.
+-            endpoint: Endpoint path relative to the OIC base URL.
+-            json: Optional JSON payload.
+-            request_kwargs: Optional transport kwargs passed to the API facade.
+-
+-        Returns:
+-            Result wrapping the HTTP response returned by the API client.
+-
+-        """
+-        try:
+-            return self._run_api_request(client, method, endpoint, json, request_kwargs)
+-        except c.EXC_NETWORK_TYPE as exc:
+-            error_msg = f"OIC API request failed: {exc}"
+-            self.logger.exception(error_msg)
+-            return r[p.Api.HttpResponse].fail(error_msg, exception=exc)
+-
+-    @staticmethod
+-    def _run_api_request(
+-        client: FlextApi,
+-        method: str,
+-        endpoint: str,
+-        json: t.JsonMapping | None,
+-        request_kwargs: t.Api.RequestKwargs | None = None,
+-    ) -> p.Result[p.Api.HttpResponse]:
+-        """Execute the API request without exception translation.
+-
+-        Args:
+-            client: flext-api client used to perform the request.
+-            method: HTTP method name; unsupported names yield a failure result.
+-            endpoint: Endpoint path relative to the OIC base URL.
+-            json: Optional JSON object, retaining its original value types.
+-            request_kwargs: Optional transport kwargs passed to the API facade.
+-
+-        Returns:
+-            Result wrapping the HTTP response returned by the API client.
+-
+-        """
+-        api_data: t.JsonDict | None = dict(json) if json is not None else None
+-        full_url = f"{client.settings.Api.base_url.rstrip('/')}/{endpoint.lstrip('/')}"
+-        if method.upper() == c.Api.Method.GET.value:
+-            response_result = client.get(
+-                full_url,
+-                headers=None,
+-                request_kwargs=request_kwargs,
+-            )
+-        elif method.upper() == c.Api.Method.POST.value:
+-            response_result = client.post(
+-                full_url,
+-                data=api_data,
+-                headers=None,
+-                request_kwargs=request_kwargs,
+-            )
+-        elif method.upper() == c.Api.Method.PUT.value:
+-            response_result = client.put(
+-                full_url,
+-                data=api_data,
+-                headers=None,
+-                request_kwargs=request_kwargs,
+-            )
+-        elif method.upper() == c.Api.Method.DELETE.value:
+-            response_result = client.delete(
+-                full_url,
+-                headers=None,
+-                request_kwargs=request_kwargs,
+-            )
+-        else:
+-            return r[p.Api.HttpResponse].fail(f"Unsupported HTTP method: {method}")
+-        return response_result.map_error(lambda error: f"Request failed: {error}")
+-
+-    def _execute_token_request(
+-        self,
+-        request_data: tuple[Mapping[str, str], Mapping[str, str]],
+-    ) -> p.Result[p.Api.HttpResponse]:
+-        """Execute the OAuth token request, translating network exceptions.
+-
+-        Args:
+-            request_data: Tuple of request headers and form data.
+-
+-        Returns:
+-            Result wrapping the HTTP token response.
+-
+-        """
+-        try:
+-            return self._request_access_token(request_data)
+-        except c.EXC_NETWORK_TYPE as exc:
+-            error_msg = f"OAuth token request failed: {exc}"
+-            self.logger.exception(error_msg)
+-            return r[p.Api.HttpResponse].fail(error_msg, exception=exc)
+-
+-    def _request_access_token(
+-        self,
+-        request_data: tuple[Mapping[str, str], Mapping[str, str]],
+-    ) -> p.Result[p.Api.HttpResponse]:
+-        """Execute the OAuth token request without exception translation.
+-
+-        Args:
+-            request_data: Tuple of request headers and form data.
+-
+-        Returns:
+-            Result wrapping the HTTP token response.
+-
+-        """
+-        headers, data = request_data
+-        api_config = FlextApiSettings.model_validate({
+-            "Api": {"base_url": self.auth_config.oauth_token_url},
+-        })
+-        api_client = FlextApi(runtime_settings=api_config)
+-        response_result = api_client.post(
+-            self.auth_config.oauth_token_url,
+-            data=urlencode(data).encode("ascii"),
+-            headers=headers,
+-        )
+-        return response_result.map_error(
+-            lambda error: f"OAuth request failed: {error}",
+-        )
+-
+     @staticmethod
+     def _parse_api_response(
+         response: p.Api.HttpResponse,
+@@ -610,67 +418,5 @@ class FlextOracleOicClient:
+             return r[t.JsonMapping].ok({"raw_content": body})
+         return r[t.JsonMapping].fail("Expected an OIC object or text response")
+ 
+-    @staticmethod
+-    def _parse_token_response(response: p.Api.HttpResponse) -> p.Result[str]:
+-        """Read the access token from the decoded OAuth response.
+-
+-        Args:
+-            response: HTTP token response with its already decoded body.
+-
+-        Returns:
+-            Result wrapping the access token string.
+-
+-        """
+-        if response.error:
+-            return r[str].fail(f"OAuth HTTP error: {response.status_code}")
+-        body = response.body
+-        if body is None:
+-            return r[str].fail("Invalid response format")
+-        if not isinstance(body, Mapping):
+-            return r[str].fail("Empty or invalid OAuth response body")
+-        access_token = body.get("access_token")
+-        if isinstance(access_token, str) and access_token:
+-            return r[str].ok(access_token)
+-        return r[str].fail("No valid access token in response")
+-
+-    def _prepare_oauth_request(
+-        self,
+-    ) -> p.Result[tuple[Mapping[str, str], Mapping[str, str]]]:
+-        """Prepare the OAuth request headers and form data.
+-
+-        Returns:
+-            Result wrapping the headers/data tuple.
+-
+-        """
+-        try:
+-            encoded_credentials = self.encode_client_credentials()
+-            headers = {
+-                "Authorization": f"Basic {encoded_credentials}",
+-                "Content-Type": "application/x-www-form-urlencoded",
+-            }
+-            data = self.compute_oauth_request_body()
+-            return r[tuple[Mapping[str, str], Mapping[str, str]]].ok((headers, data))
+-        except c.EXC_NETWORK_TYPE as exc:
+-            error_msg = f"Failed to prepare OAuth request: {exc}"
+-            self.logger.exception(error_msg)
+-            return r[tuple[Mapping[str, str], Mapping[str, str]]].fail(
+-                error_msg,
+-                exception=exc,
+-            )
+-
+-    def _store_and_return_token(self, token: str) -> str:
+-        """Store the access token on the client and return it.
+-
+-        Args:
+-            token: Access token to store.
+-
+-        Returns:
+-            The stored token.
+-
+-        """
+-        self._access_token = token
+-        self.logger.info("OIC OAuth2 authentication successful")
+-        return token
+-
+ 
+ __all__: list[str] = ["FlextOracleOicClient"]
+diff --git a/src/flext_oracle_oic/services/monitoring.py b/src/flext_oracle_oic/services/monitoring.py
+index d2c8be9..d262804 100644
+--- a/src/flext_oracle_oic/services/monitoring.py
++++ b/src/flext_oracle_oic/services/monitoring.py
+@@ -12,7 +12,7 @@ from __future__ import annotations
+ import asyncio
+ from collections.abc import Mapping
+ 
+-from flext_oracle_oic import FlextOracleOicServiceBase, c, m, p, r, t, u
++from flext_oracle_oic import FlextOracleOicServiceBase, c, p, r, t, u
+ 
+ 
+ class FlextOracleOicMonitoring(FlextOracleOicServiceBase):
+@@ -32,6 +32,21 @@ class FlextOracleOicMonitoring(FlextOracleOicServiceBase):
+             self.logger.exception("Health check failed")
+             return self._exception_health_status(e)
+ 
++    def _read_instance(self, path: str) -> p.Result[p.Api.HttpResponse]:
++        """Read one monitoring path of the instance with the client credential.
++
++        Args:
++            path: Absolute path under the instance URL, outside the versioned API.
++
++        Returns:
++            The response of any status, or the configuration or transport failure.
++
++        """
++        url = f"{self.oic_settings.OracleOic.base_url.rstrip('/')}{path}"
++        return self._get_client().flat_map(
++            lambda client: client.request(c.OracleOic.API.Method.GET, url)
++        )
++
+     @staticmethod
+     def _component_statuses(status: str) -> t.JsonMapping:
+         """Build the canonical monitoring component status payload.
+@@ -56,7 +71,7 @@ class FlextOracleOicMonitoring(FlextOracleOicServiceBase):
+             Health status payload; degraded payloads carry an ``error`` entry.
+ 
+         """
+-        if not self._monitoring_client:
++        if not self.oic_settings.OracleOic.enable_monitoring:
+             return u.json_mapping_adapter().validate_python({
+                 "status": c.OracleOic.Monitoring.HealthStatus.HEALTHY.value,
+                 "components": self._component_statuses(
+@@ -64,17 +79,7 @@ class FlextOracleOicMonitoring(FlextOracleOicServiceBase):
+                 ),
+                 "timestamp": asyncio.get_event_loop().time(),
+             })
+-        base = self.oic_settings.OracleOic.base_url.rstrip("/")
+-        health_url = f"{base}{c.OracleOic.API.ENDPOINT_HEALTH}"
+-        req = m.Api.HttpRequest(
+-            method=c.OracleOic.API.Method.GET,
+-            url=health_url,
+-            headers={},
+-            body={},
+-            query_params={},
+-            timeout=float(self.oic_settings.OracleOic.request_timeout),
+-        )
+-        response_result = self._monitoring_client.request(req)
++        response_result = self._read_instance(c.OracleOic.API.ENDPOINT_HEALTH)
+         if response_result.failure:
+             return u.json_mapping_adapter().validate_python({
+                 "status": c.OracleOic.Monitoring.HealthStatus.ERROR.value,
+@@ -192,22 +197,12 @@ class FlextOracleOicMonitoring(FlextOracleOicServiceBase):
+             Metrics payload; degraded payloads carry an ``error`` entry.
+ 
+         """
+-        if not self._monitoring_client:
++        if not self.oic_settings.OracleOic.enable_monitoring:
+             return u.json_mapping_adapter().validate_python({
+                 **base_metrics,
+                 "timestamp": asyncio.get_event_loop().time(),
+             })
+-        base = self.oic_settings.OracleOic.base_url.rstrip("/")
+-        metrics_url = f"{base}/ic/api/integration/v1/metrics"
+-        req = m.Api.HttpRequest(
+-            method=c.OracleOic.API.Method.GET,
+-            url=metrics_url,
+-            headers={},
+-            body={},
+-            query_params={},
+-            timeout=float(self.oic_settings.OracleOic.request_timeout),
+-        )
+-        response_result = self._monitoring_client.request(req)
++        response_result = self._read_instance("/ic/api/integration/v1/metrics")
+         if response_result.failure:
+             return u.json_mapping_adapter().validate_python({
+                 **base_metrics,
+diff --git a/tests/unit/test_ext_client.py b/tests/unit/test_ext_client.py
+index 14e16f6..46ff0cf 100644
+--- a/tests/unit/test_ext_client.py
++++ b/tests/unit/test_ext_client.py
+@@ -57,72 +57,56 @@ class TestsFlextOracleOicExtClient:
+         )
+ 
+     @staticmethod
+-    def test_encode_client_credentials_is_reversible_basic_auth(
+-        client: FlextOracleOicClient,
+-    ) -> None:
+-        """encode_client_credentials produces decodable ``id:secret`` base64."""
+-        encoded = client.encode_client_credentials()
+-
+-        decoded = base64.b64decode(encoded).decode()
+-
+-        tm.that(decoded, eq="client-42:s3cr3t")
+-
+-    @staticmethod
+-    def test_oauth_request_body_uses_scope_when_no_audience(
+-        connection_config: p.OracleOic.OICConnectionConfig,
++    @FlextInfraTestRunner.nodes.mark.parametrize(
++        ("audience", "scope", "requested"),
++        [
++            ("", "urn:opc:custom", "urn:opc:custom"),
++            ("", "", "urn:opc:resource:consumer:all"),
++            (
++                "https://oic.example.com",
++                "ignored",
++                (
++                    "https://oic.example.com:443urn:opc:resource:consumer:all"
++                    " https://oic.example.com:443/ic/api/"
++                ),
++            ),
++        ],
++    )
++    def test_one_token_with_its_scope_serves_every_call(
++        audience: str, scope: str, requested: str
+     ) -> None:
+-        """Without audience, the configured scope drives the request body."""
+-        auth = m.OracleOic.OICAuthConfig(
+-            oauth_client_id="id",
+-            oauth_client_secret=t.SecretStr("secret"),
+-            oauth_token_url=_OAUTH_ENDPOINT_SHORT,
+-            oauth_scope="urn:opc:resource:consumer:custom",
+-        )
+-        client = FlextOracleOicClient(
+-            connection_config=connection_config,
+-            auth_config=auth,
+-        )
+-
+-        body = client.compute_oauth_request_body()
+-
++        """The issuer receives the scope and the encoded secret once, for two calls."""
++        seen: list[tuple[str, str, str | None, str | None, bytes]] = []
++        # RFC 6749, section 2.3.1: "&", "%", "+" and "=" are form-encoded.
++        basic = base64.b64encode(b"client-42:a%26b%25c%2Bd%3D").decode()
++        with u.Tests.oic_http_server(
++            f"Basic {basic}",
++            {"grant_type": ["client_credentials"], "scope": [requested]},
++            {"items": [{"id": "one"}]},
++            (200, 200),
++            seen,
++        ) as (base_url, _):
++            client = FlextOracleOicClient(
++                connection_config=m.OracleOic.OICConnectionConfig(base_url=base_url),
++                auth_config=m.OracleOic.OICAuthConfig(
++                    oauth_client_id="client-42",
++                    oauth_client_secret=t.SecretStr("a&b%c+d="),
++                    oauth_token_url=f"{base_url}/oauth/token",
++                    oauth_client_aud=audience,
++                    oauth_scope=scope,
++                ),
++            )
++            tm.ok(client.fetch_packages(), eq=[{"id": "one"}])
++            tm.ok(client.fetch_lookups(), eq=[{"id": "one"}])
+         tm.that(
+-            body,
+-            eq={
+-                "grant_type": "client_credentials",
+-                "scope": "urn:opc:resource:consumer:custom",
+-            },
++            [request[1].partition("?")[0] for request in seen],
++            eq=["/oauth/token", "/ic/api/v1/packages", "/ic/api/v1/lookups"],
+         )
+ 
+     @staticmethod
+-    def test_oauth_request_body_defaults_scope_when_empty(
+-        client: FlextOracleOicClient,
+-    ) -> None:
+-        """An empty scope with no audience falls back to the consumer default."""
+-        body = client.compute_oauth_request_body()
+-
+-        tm.that(body["grant_type"], eq="client_credentials")
+-        tm.that(body["scope"], eq="urn:opc:resource:consumer:all")
+-
+-    @staticmethod
+-    def test_oauth_request_body_composes_audience_scopes(
+-        connection_config: p.OracleOic.OICConnectionConfig,
+-    ) -> None:
+-        """A configured audience yields both resource and api scope fragments."""
+-        auth = m.OracleOic.OICAuthConfig(
+-            oauth_client_id="id",
+-            oauth_client_secret=t.SecretStr("secret"),
+-            oauth_token_url=_OAUTH_ENDPOINT_SHORT,
+-            oauth_client_aud="https://oic.example.com",
+-        )
+-        client = FlextOracleOicClient(
+-            connection_config=connection_config,
+-            auth_config=auth,
+-        )
+-
+-        scope = client.compute_oauth_request_body()["scope"]
+-
+-        tm.that(scope, has="https://oic.example.com:443urn:opc:resource:consumer:all")
+-        tm.that(scope, has="https://oic.example.com:443/ic/api/")
++    def test_an_unsupported_method_is_a_failure(client: FlextOracleOicClient) -> None:
++        """A method name outside HTTP fails before any request."""
++        tm.fail(client.make_request("STEAL", "/probe"), has="method")
+ 
+     @staticmethod
+     @FlextInfraTestRunner.nodes.mark.parametrize("endpoint", [""])
+@@ -226,7 +210,7 @@ class TestsFlextOracleOicExtClient:
+             eq=expected_form,
+         )
+         if token_status != HTTPStatus.OK:
+-            tm.fail(result, has=f"OAuth HTTP error: {token_status}")
++            tm.fail(result, has=f"OAuth 2.0 token request failed: HTTP {token_status}")
+             return
+ 
+         tm.that(
+diff --git a/tests/unit/test_extension.py b/tests/unit/test_extension.py
+index bbc6345..19a4f0e 100644
+--- a/tests/unit/test_extension.py
++++ b/tests/unit/test_extension.py
+@@ -11,6 +11,7 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
++import base64
+ from collections.abc import Callable, Generator, Sequence
+ 
+ from flext_infra import FlextInfraTestRunner
+@@ -78,12 +79,23 @@ class TestsFlextOracleOicExtension:
+             The facade with its monitoring endpoint bound to the local server.
+ 
+         """
+-        with u.Tests.oic_http_server("", {}, {}, (200, 200), []) as (base_url, _):
++        basic = base64.b64encode(b"client-abc:monitor-secret").decode()
++        form = {"grant_type": ["client_credentials"], "scope": ["urn:opc:custom"]}
++        with u.Tests.oic_http_server(
++            f"Basic {basic}", form, {"active_integrations": 3}, (200, 200), []
++        ) as (base_url, _):
+             yield FlextOracleOicApi(
+                 settings.model_copy(
+                     update={
+                         "OracleOic": settings.OracleOic.model_copy(
+-                            update={"base_url": base_url, "enable_monitoring": True},
++                            update={
++                                "base_url": base_url,
++                                "enable_monitoring": True,
++                                "oauth_client_id": "client-abc",
++                                "oauth_client_secret": "monitor-secret",
++                                "oauth_token_url": f"{base_url}/oauth/token",
++                                "oauth_scope": "urn:opc:custom",
++                            },
+                         ),
+                     },
+                 ),
+@@ -172,21 +184,19 @@ class TestsFlextOracleOicExtension:
+     def test_monitoring_health_status_returns_status_payload(
+         monitoring_api: FlextOracleOicApi,
+     ) -> None:
+-        """Health status is a total operation returning a status mapping."""
+-        result = monitoring_api.fetch_health_status()
++        """The instance answers the health check, which carries the client token."""
++        health = tm.ok(monitoring_api.fetch_health_status())
+ 
+-        tm.ok(result)
+-        tm.that(result.unwrap(), has="status")
++        tm.that(health["status"], eq=c.OracleOic.Monitoring.HealthStatus.HEALTHY.value)
+ 
+     @staticmethod
+     def test_performance_metrics_returns_metrics_payload(
+         monitoring_api: FlextOracleOicApi,
+     ) -> None:
+-        """Performance metrics is a total operation returning a metrics mapping."""
+-        result = monitoring_api.fetch_performance_metrics()
++        """The metrics come from the instance, not from the zeroed baseline."""
++        metrics = tm.ok(monitoring_api.fetch_performance_metrics())
+ 
+-        tm.ok(result)
+-        tm.that(result.unwrap(), has="success_rate")
++        tm.that(metrics["active_integrations"], eq=3)
+ 
+     @staticmethod
+     @FlextInfraTestRunner.nodes.mark.parametrize(
+diff --git a/tests/utilities.py b/tests/utilities.py
+index 1976ba8..07c1515 100644
+--- a/tests/utilities.py
++++ b/tests/utilities.py
+@@ -212,6 +212,7 @@ class TestsFlextOracleOicUtilities(FlextTestsUtilities, FlextOracleOicUtilities)
+             access_payload = json.dumps({
+                 "access_token": access_value,
+                 "token_type": "Bearer",
++                "expires_in": 3600,
+             }).encode()
+ 
+             class Handler(u.Tests.OicResourceHandler):
