@@ -1,0 +1,115 @@
+diff --git a/src/flext_infra/_utilities/facade_components.py b/src/flext_infra/_utilities/facade_components.py
+index 11eeb51ec5..afa71ecb92 100644
+--- a/src/flext_infra/_utilities/facade_components.py
++++ b/src/flext_infra/_utilities/facade_components.py
+@@ -185,14 +185,29 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
+ 
+     @staticmethod
+     def _facade_family_modules(
+-        project: p.Infra.RopeProject, directory: Path
++        project: p.Infra.RopeProject, directory: Path, *, nested: bool = False
+     ) -> tuple[tuple[Path, p.Infra.RopeSourceModule], ...]:
+-        """Read the immediate modules of one family package, without its barrel.
++        """Read the modules of one family package, without its barrels.
++
++        Args:
++            project: Project that owns the family.
++            directory: Family package.
++            nested: Read the packages inside the family too, and not only its
++                immediate modules.
+ 
+         Returns:
+             Each module path with its native module, in path order.
+ 
+         """
++        paths = (
++            (
++                parent / name
++                for parent, _packages, names in project.source_walk(directory)
++                for name in names
++            )
++            if nested
++            else project.source_children(directory)
++        )
+         return tuple(
+             (
+                 path,
+@@ -204,7 +219,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
+                     )
+                 ),
+             )
+-            for path in sorted(project.source_children(directory))
++            for path in sorted(paths)
+             if path.name != c.Infra.INIT_PY
+             and path.suffix == c.Infra.EXT_PYTHON
+             and project.source_query(path, "isfile")
+@@ -1027,7 +1042,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
+                     *(
+                         part.get_scope().get_names()
+                         for _path, part in cls._facade_family_modules(
+-                            project, directory
++                            project, directory, nested=True
+                         )
+                     )
+                 )
+diff --git a/tests/unit/codegen/test_facade_provider_removal.py b/tests/unit/codegen/test_facade_provider_removal.py
+index aba46f1d39..9bf81863da 100644
+--- a/tests/unit/codegen/test_facade_provider_removal.py
++++ b/tests/unit/codegen/test_facade_provider_removal.py
+@@ -35,8 +35,9 @@ class TestsFlextInfraFacadeProviderRemoval:
+         stale base of its own previous projection — including through a class
+         nested inside the stale holder, in the header of the owner class that
+         holds the elected namespace, and in the published names. A function,
+-        a constant and an alias namespace that the family still declares stay
+-        published, although the stale barrel does not bind them.
++        a constant, an alias namespace and a class of a nested family package
++        that the family still declares stay published, although the stale barrel
++        does not bind them.
+         """
+         project, directory, facade = stale_facade_checkout
+         rendered = tm.ok(
+@@ -47,7 +48,10 @@ class TestsFlextInfraFacadeProviderRemoval:
+         ast.parse(rendered)
+         tm.that(rendered, has="FlextSampleUtilitiesKept")
+         tm.that(rendered, lacks="FlextSampleUtilitiesGone")
+-        tm.that(rendered, has=["SAMPLE_LIMIT", "SampleAliases", "sample_helper"])
++        tm.that(
++            rendered,
++            has=["SAMPLE_LIMIT", "SampleAliases", "SampleNested", "sample_helper"],
++        )
+ 
+ 
+ @FlextInfraTestRunner.nodes.fixture
+@@ -87,6 +91,16 @@ def stale_facade_checkout(
+         "__all__ = ['SAMPLE_LIMIT', 'SampleAliases', 'sample_helper']\n",
+         encoding=c.DEFAULT_ENCODING,
+     )
++    nested = directory / "_domain"
++    nested.mkdir()
++    (nested / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
++    (nested / "owner.py").write_text(
++        '"""Part of a nested family package."""\n\n'
++        "class SampleNested:\n"
++        "    NESTED = 'nested'\n\n"
++        "__all__ = ['SampleNested']\n",
++        encoding=c.DEFAULT_ENCODING,
++    )
+     (directory / c.Infra.INIT_PY).write_text(
+         f"{c.Infra.AUTOGEN_HEADER}\n"
+         '"""Previous lazy projection."""\n\n'
+@@ -122,6 +136,7 @@ def stale_facade_checkout(
+         "    FlextSampleUtilitiesKept,\n"
+         "    SAMPLE_LIMIT,\n"
+         "    SampleAliases,\n"
++        "    SampleNested,\n"
+         "    sample_helper,\n"
+         ")\n\n\n"
+         "class FlextSampleUtilities(FlextSampleUtilitiesGone, "
+@@ -136,6 +151,7 @@ def stale_facade_checkout(
+         "    'FlextSampleUtilitiesKept',\n"
+         "    'SAMPLE_LIMIT',\n"
+         "    'SampleAliases',\n"
++        "    'SampleNested',\n"
+         "    'sample_helper',\n"
+         "    'u',\n"
+         "]\n",
