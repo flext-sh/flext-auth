@@ -10,6 +10,7 @@ import base64
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
+from flext_api import FlextApiTransport
 from flext_tests import u as flext_tests_u
 from jwt.algorithms import RSAAlgorithm
 
@@ -71,7 +72,7 @@ class TestsFlextAuthUtilities(flext_auth_u):
             """
             env = flext_auth_u.Cli.process_env()
             issuer = env[c.Tests.KEYCLOAK_ISSUER_VAR].rstrip("/")
-            with flext_auth_u.Api.transport().nodes.Client(timeout=30) as client:
+            with FlextApiTransport.nodes.Client(timeout=30) as client:
                 response = client.post(
                     f"{issuer}{c.Tests.KEYCLOAK_GRANT_ENDPOINT_PATH}",
                     data={
