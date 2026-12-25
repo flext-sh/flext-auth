@@ -53,10 +53,10 @@ index 17478da..5c486cd 100644
  ]
  description = "FLEXT Quality - Unified orchestration platform for Claude Code tooling"
 diff --git a/src/flext_quality/_constants/values.py b/src/flext_quality/_constants/values.py
-index 8ca5e34..e432e9a 100644
+index 8ca5e34..7420db3 100644
 --- a/src/flext_quality/_constants/values.py
 +++ b/src/flext_quality/_constants/values.py
-@@ -79,6 +79,43 @@ class FlextQualityConstantsValues:
+@@ -79,6 +79,44 @@ class FlextQualityConstantsValues:
          "Minimum GitHub path parts for a repository URL."
          LINK_CHECKER_MIN_PATH_PARTS_FOR_DETAILED_REPO: ClassVar[int] = 3
          "Minimum GitHub path parts for a detailed repository URL."
@@ -73,13 +73,13 @@ index 8ca5e34..e432e9a 100644
 +        "Statuses that a server without HEAD support answers to it."
 +        LINK_CODE_RE: ClassVar[t.RegexPattern] = re.compile(
 +            r"^[ \t]*(?P<fence>`{3,}|~{3,}).*?^[ \t]*(?P=fence)[`~]*[ \t]*$"
-+            r"|`[^`\n]*\]\([^`\n]*`",
++            r"|(?<!`)(?P<ticks>`+)(?!`)[^\n]+?(?<!`)(?P=ticks)(?!`)",
 +            re.DOTALL | re.MULTILINE,
 +        )
-+        "Code fences, and inline code that quotes a link."
++        "Code fences, and each span of inline code."
 +        LINK_INLINE_RE: ClassVar[t.RegexPattern] = re.compile(
-+            r"(?=(?:(?P<image>!)|(?<!!))"
-+            r"\[(?P<text>(?:!\[[^\]]*\]\([^)]*\)|[^\[\]])*)\]"
++            r"(?=(?:(?P<image>!)|(?<![!\\]))"
++            r"\[(?P<text>(?:\\.|!\[[^\]]*\]\([^)]*\)|[^\[\]\\])*)\]"
 +            r"\(\s*(?:<(?P<quoted>[^>\n]*)>|(?P<url>(?:[^()\s<>]|\([^()\s]*\))+))"
 +            r"(?:\s+[\"'(][^)]*)?\))"
 +        )
@@ -90,11 +90,12 @@ index 8ca5e34..e432e9a 100644
 +        )
 +        "Links written in HTML."
 +        LINK_REFERENCE_RE: ClassVar[t.RegexPattern] = re.compile(
-+            r"(?<!!)\[(?P<text>[^\[\]]+)\]\[(?P<label>[^\[\]]+)\]"
++            r"(?=(?:(?P<image>!)|(?<![!\\]))"
++            r"\[(?P<text>(?:\\.|!\[[^\]]*\]\[[^\]]*\]|[^\[\]\\])*)\]\[(?P<label>[^\[\]]+)\])"
 +        )
 +        "Uses of a Markdown link reference."
 +        LINK_DEFINITION_RE: ClassVar[t.RegexPattern] = re.compile(
-+            r"^ {0,3}\[(?P<label>[^\]]+)\]:\s*<?(?P<url>[^\s>]+)", re.MULTILINE
++            r"^ {0,3}\[(?P<label>[^\]^][^\]]*)\]:\s*<?(?P<url>[^\s>]+)", re.MULTILINE
 +        )
 +        "Definitions of Markdown link references."
          STYLE_VALIDATOR_MIN_INLINE_CODE_BACKTICKS: ClassVar[int] = 2
@@ -231,7 +232,7 @@ index 35bb5ba..ae6a410 100644
              "expected_content_types": ["text/html", "text/plain", "application/json"],
              "allowed_domains": [],
 diff --git a/src/flext_quality/docs/scripts/audit.py b/src/flext_quality/docs/scripts/audit.py
-index 6529574..b27e0b2 100644
+index 6529574..e2ac427 100644
 --- a/src/flext_quality/docs/scripts/audit.py
 +++ b/src/flext_quality/docs/scripts/audit.py
 @@ -17,15 +17,15 @@ from __future__ import annotations
@@ -368,7 +369,7 @@ index 6529574..b27e0b2 100644
 +            The file; a leading separator means the project root.
 +
 +        """
-+        path = unquote(link.url.partition("#")[0])
++        path = unquote(link.url.partition("#")[0].partition("?")[0])
 +        base = self.project_root if path.startswith("/") else Path(link.file).parent
 +        return base / path.lstrip("/")
 +
@@ -466,7 +467,7 @@ index 6529574..b27e0b2 100644
  
      def calculate_quality_metrics(self) -> None:
 diff --git a/src/flext_quality/docs/scripts/validate.py b/src/flext_quality/docs/scripts/validate.py
-index c817889..2bb917c 100644
+index c817889..5c5f635 100644
 --- a/src/flext_quality/docs/scripts/validate.py
 +++ b/src/flext_quality/docs/scripts/validate.py
 @@ -15,17 +15,15 @@ SPDX-License-Identifier: MIT
@@ -840,6 +841,15 @@ index c817889..2bb917c 100644
                  if not target:
                      continue
                  target_exists = target in doc_file_names
+@@ -428,7 +161,7 @@ class FlextQualityDocumentationValidator:
+                 if src.startswith(("http://", "https://")):
+                     self.results.valid_links += 1
+                     continue
+-                image_path = Path(src)
++                image_path = Path(unquote(src))
+                 if not image_path.is_absolute():
+                     file_dir = Path(image.file).parent
+                     full_path = (project_root / file_dir / image_path).resolve()
 @@ -872,21 +605,6 @@ class FlextQualityDocumentationValidator:
              description="Validation report output directory",
              validate_default=True,
@@ -888,7 +898,7 @@ index c817889..2bb917c 100644
              all_links = link_validator.find_all_links(doc_files)
              if not self._execute_checks(
 diff --git a/src/flext_quality/docs/tools/link_checker.py b/src/flext_quality/docs/tools/link_checker.py
-index c605e7c..5ad4c33 100644
+index c605e7c..a242e0c 100644
 --- a/src/flext_quality/docs/tools/link_checker.py
 +++ b/src/flext_quality/docs/tools/link_checker.py
 @@ -1,6 +1,7 @@
@@ -936,7 +946,7 @@ index c605e7c..5ad4c33 100644
          self.results: m.Quality.LinkValidatorResults = m.Quality.LinkValidatorResults(
              timestamp=u.now().isoformat(),
              performance=m.Quality.LinkPerformanceMetrics(),
-@@ -54,287 +58,192 @@ class FlextQualityLinkChecker:
+@@ -54,287 +58,197 @@ class FlextQualityLinkChecker:
  
          """
          all_links: MutableSequence[p.Quality.LinkRecord] = []
@@ -969,7 +979,12 @@ index c605e7c..5ad4c33 100644
 +                continue
 +            # Code shows a link and is none; its lines still count.
 +            content = c.Quality.LINK_CODE_RE.sub(
-+                lambda code: "\n" * code.group().count("\n"), read.value
++                lambda code: (
++                    "\n" * code.group().count("\n")
++                    if code["fence"] or "](" in code.group()
++                    else code.group()
++                ),
++                read.value,
              )
 -            ref_defs = u.Quality.compile_pattern(r"\[([^\]]+)\]:\s*([^\s]+)").findall(
 -                content,
@@ -1038,7 +1053,7 @@ index c605e7c..5ad4c33 100644
 +        scheme = url.partition(":")[0].lower() if ":" in url.partition("/")[0] else ""
 +        if scheme in {"http", "https"}:
              return "external"
-+        if scheme:
++        if scheme or url.startswith("//"):
 +            return "contact"
          if url.startswith("#"):
              return "anchor"
@@ -1363,7 +1378,7 @@ index c605e7c..5ad4c33 100644
      def validate_github_links(
          self,
          links: Sequence[t.JsonMapping],
-@@ -421,40 +330,40 @@ class FlextQualityLinkChecker:
+@@ -421,40 +335,40 @@ class FlextQualityLinkChecker:
              The resulting ``str``.
  
          """
@@ -1417,7 +1432,7 @@ index c605e7c..5ad4c33 100644
                  report += f"- {warning.url}: {warning.warning}\n"
  
          return report
-@@ -483,25 +392,7 @@ Broken Links:
+@@ -483,25 +397,7 @@ Broken Links:
          return filepath
  
      @staticmethod
@@ -1444,7 +1459,7 @@ index c605e7c..5ad4c33 100644
          """Run the example validation without leaking module-level test data."""
          test_links: Sequence[p.Quality.LinkRecord] = [
              m.Quality.LinkRecord(
-@@ -527,7 +418,7 @@ Broken Links:
+@@ -527,7 +423,7 @@ Broken Links:
              ),
          ]
          checker = FlextQualityLinkChecker()
@@ -1453,7 +1468,7 @@ index c605e7c..5ad4c33 100644
          checker.save_report()
  
      @staticmethod
-@@ -538,7 +429,7 @@ Broken Links:
+@@ -538,7 +434,7 @@ Broken Links:
              The resulting ``int``.
  
          """
@@ -1464,10 +1479,10 @@ index c605e7c..5ad4c33 100644
  
 diff --git a/tests/unit/test_docs_link_checker.py b/tests/unit/test_docs_link_checker.py
 new file mode 100644
-index 0000000..bd47d44
+index 0000000..6f5efde
 --- /dev/null
 +++ b/tests/unit/test_docs_link_checker.py
-@@ -0,0 +1,246 @@
+@@ -0,0 +1,255 @@
 +"""Contract of the one outbound link checker, read on real loopback servers.
 +
 +Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -1639,6 +1654,8 @@ index 0000000..bd47d44
 +            "```text\n[no](fence.md)\n```\n"
 +            "[See][Ref] <a class='x' href='h.md'>html</a>\n\n"
 +            "[ref]: r.md\n"
++            "[![CI][img]][ref] [t][^1] [cdn](//cdn.x/a)\n[img]: i.svg\n[^1]: note\n"
++            "Use `foo` see [x\\[\\]](x.md) and `bar`, [`b`](y.md)\n"
 +            "[mail](mailto:a@x.test) [up](HTTPS://X.test) [here](#a)\n",
 +            encoding="utf-8",
 +        )
@@ -1653,9 +1670,14 @@ index 0000000..bd47d44
 +                (2, "image", "b.svg"),
 +                (6, "internal", "h.md"),
 +                (6, "internal", "r.md"),
-+                (9, "anchor", "#a"),
-+                (9, "contact", "mailto:a@x.test"),
-+                (9, "external", "HTTPS://X.test"),
++                (9, "contact", "//cdn.x/a"),
++                (9, "image", "i.svg"),
++                (9, "internal", "r.md"),
++                (12, "internal", "x.md"),
++                (12, "internal", "y.md"),
++                (13, "anchor", "#a"),
++                (13, "contact", "mailto:a@x.test"),
++                (13, "external", "HTTPS://X.test"),
 +            ],
 +        )
 +
@@ -1665,7 +1687,9 @@ index 0000000..bd47d44
 +        docs = tmp_path / "docs"
 +        docs.mkdir()
 +        lost, page = docs / "lost.md", docs / "guide.md"
-+        page.write_text("[x](a%20b.md) [root](/docs/guide.md) [no](no.md)\n", "utf-8")
++        page.write_text(
++            "[x](a%20b.md?plain=1) [root](/docs/guide.md) [no](no.md)\n", "utf-8"
++        )
 +        (docs / "a b.md").write_text("# A\n", "utf-8")
 +        auditor = FlextQualityDocumentationAuditor()
 +        auditor.project_root = tmp_path

@@ -56,10 +56,10 @@ index 976696f..d89a66d 100644
              str,
              m.Field(description="Associated request ID for tracking"),
 diff --git a/src/flext_api/_protocols/transports.py b/src/flext_api/_protocols/transports.py
-index 689b642..8c62cd4 100644
+index 689b642..27e2912 100644
 --- a/src/flext_api/_protocols/transports.py
 +++ b/src/flext_api/_protocols/transports.py
-@@ -15,10 +15,22 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
+@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
  if TYPE_CHECKING:
      from collections.abc import Mapping
  
@@ -68,27 +68,7 @@ index 689b642..8c62cd4 100644
  
  class FlextApiProtocolsTransports:
      """FLEXT API transport protocol namespace."""
- 
-+    @runtime_checkable
-+    class HttpWireRequest(Protocol):
-+        """Minimum request wire contract: what is asked, and where."""
-+
-+        @property
-+        def method(self) -> str: ...
-+
-+        @property
-+        def url(self) -> t.Api.WireUrl: ...
-+
-     @runtime_checkable
-     class HttpWireResponse(Protocol):
-         """Minimum response wire contract consumed by API services."""
-@@ -29,9 +41,15 @@ class FlextApiProtocolsTransports:
-         @property
-         def headers(self) -> Mapping[str, str]: ...
- 
-+        @property
-+        def request(self) -> FlextApiProtocolsTransports.HttpWireRequest: ...
-+
+@@ -32,6 +34,9 @@ class FlextApiProtocolsTransports:
          @property
          def status_code(self) -> int: ...
  
@@ -521,14 +501,14 @@ index 9c6d023..7e35b6a 100644
  
  __all__: MutableSequence[str] = ["FlextApiClientBaseRequest"]
 diff --git a/src/flext_api/services/_services/codec.py b/src/flext_api/services/_services/codec.py
-index 0ebde93..724d2a2 100644
+index 0ebde93..6f50633 100644
 --- a/src/flext_api/services/_services/codec.py
 +++ b/src/flext_api/services/_services/codec.py
 @@ -20,6 +20,8 @@ class FlextApiClientCodec:
      ) -> p.Result[t.Api.ResponseBody]:
          """Deserialize response body based on content-type.
  
-+        The answer to ``HEAD`` describes a body that it never carries.
++        An answer that declares JSON and has no body has nothing to decode.
 +
          Returns:
              The resulting ``p.Result[t.Api.ResponseBody]``.
@@ -537,7 +517,7 @@ index 0ebde93..724d2a2 100644
          if any(
              token in content_type for token in ("application/json", "application/vnd")
          ):
-+            if response.request.method == c.Api.Method.HEAD:
++            if not response.content:
 +                return FlextApiClientCodec._deserialize_bytes(response)
              return FlextApiClientCodec._deserialize_json(response)
          if "text/" in content_type:
@@ -1114,6 +1094,28 @@ index 0000000..d579793
 +            release.set()
 +        tm.fail(outcome, has="timed out")
 +        tm.that(elapsed, lt=2)
+diff --git a/tests/unit/test_response_wire_content.py b/tests/unit/test_response_wire_content.py
+index ce36355..241c48a 100644
+--- a/tests/unit/test_response_wire_content.py
++++ b/tests/unit/test_response_wire_content.py
+@@ -41,6 +41,17 @@ class TestsFlextApiResponseWireContent:
+         tm.ok(result.success)
+         tm.that([request.url for request in seen], eq=["/extracts?pagina=2"])
+ 
++    @staticmethod
++    def test_a_json_answer_without_a_body_is_an_answer() -> None:
++        """A service that accepts a call in silence did accept it."""
++        with u.Tests.http_server(b"") as base_url:
++            api = FlextApi(
++                runtime_settings=settings.clone(Api={"base_url": base_url}),
++            )
++            response = tm.ok(api.get("/"))
++
++        tm.that((response.status_code, response.content), eq=(200, b""))
++
+     @staticmethod
+     def test_request_wire_preserves_a_bodyless_non_200() -> None:
+         """The raw wire contract keeps the status and empty content."""
 diff --git a/tests/utilities.py b/tests/utilities.py
 index 255e426..7231ee9 100644
 --- a/tests/utilities.py
