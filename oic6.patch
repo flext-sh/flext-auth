@@ -1350,7 +1350,7 @@ index bc2f2ca..fe835e1 100644
  
  __all__: list[str] = ["FlextOracleOicModelsConfig"]
 diff --git a/src/flext_oracle_oic/ext_client.py b/src/flext_oracle_oic/ext_client.py
-index fc43aae..931f9a4 100644
+index fc43aae..d8968b3 100644
 --- a/src/flext_oracle_oic/ext_client.py
 +++ b/src/flext_oracle_oic/ext_client.py
 @@ -14,6 +14,7 @@ from __future__ import annotations
@@ -1634,7 +1634,7 @@ index fc43aae..931f9a4 100644
 +                lambda answer: (
 +                    r[bool].ok(value=True)
 +                    if HTTPStatus.OK <= answer.status_code < HTTPStatus.MULTIPLE_CHOICES
-+                    and "text/html" not in answer.headers.get("content-type", "")
++                    and "html" not in answer.headers.get("content-type", "").lower()
 +                    else r[bool].fail(f"OIC did not accept: {answer.status_code}")
 +                )
 +            )
@@ -2062,7 +2062,7 @@ index 93fd2b0..2f73e9b 100644
              self.logger.exception("Failed to list connections")
              return r[Sequence[p.OracleOic.OICConnectionInfo]].fail_op(
 diff --git a/src/flext_oracle_oic/services/integration_lifecycle.py b/src/flext_oracle_oic/services/integration_lifecycle.py
-index 2b19d1e..d02deee 100644
+index 2b19d1e..38e4f67 100644
 --- a/src/flext_oracle_oic/services/integration_lifecycle.py
 +++ b/src/flext_oracle_oic/services/integration_lifecycle.py
 @@ -1,4 +1,4 @@
@@ -2091,7 +2091,7 @@ index 2b19d1e..d02deee 100644
  
      def deactivate_integration(self, integration_id: str) -> p.Result[bool]:
          """Deactivate an Oracle OIC integration.
-@@ -37,42 +39,83 @@ class FlextOracleOicIntegrationLifecycle(FlextOracleOicServiceBase):
+@@ -37,42 +39,84 @@ class FlextOracleOicIntegrationLifecycle(FlextOracleOicServiceBase):
              Result indicating success or failure.
  
          """
@@ -2160,8 +2160,8 @@ index 2b19d1e..d02deee 100644
 +    def _activation_outcome(answer: t.JsonMapping) -> p.Result[bool]:
 +        """Read the document of the integration that answers a status change.
 +
-+        The schema of Oracle names the status ``activation-status`` and its
-+        example names it ``status``.
++        The schema of Oracle names the status ``activation-status``; its example
++        writes names in camel case and has ``status``.
 +
 +        Returns:
 +            Result holding ``True``, or why the change did not happen.
@@ -2170,7 +2170,8 @@ index 2b19d1e..d02deee 100644
 +        if "raw_content" in answer:
 +            return r[bool].fail("The answer describes no integration")
 +        failed = c.OracleOic.Integration.Status.FAILEDACTIVATION
-+        if failed in {answer.get("status"), answer.get("activation-status")}:
++        names = ("status", "activation-status", "activationStatus")
++        if any(answer.get(name) == failed for name in names):
 +            return r[bool].fail("The service reports a failed activation")
          return r[bool].ok(value=True)
  
@@ -2887,7 +2888,7 @@ index 80a87f0..8bce31a 100644
  
      @staticmethod
 diff --git a/tests/unit/test_extension.py b/tests/unit/test_extension.py
-index 275fbb3..f0368d4 100644
+index 275fbb3..f30c0a5 100644
 --- a/tests/unit/test_extension.py
 +++ b/tests/unit/test_extension.py
 @@ -12,7 +12,12 @@ SPDX-License-Identifier: MIT
@@ -3015,7 +3016,7 @@ index 275fbb3..f0368d4 100644
          tm.that(
              seen[-1][1],
              eq=(
-@@ -220,21 +203,183 @@ class TestsFlextOracleOicExtension:
+@@ -220,21 +203,190 @@ class TestsFlextOracleOicExtension:
          )
  
      @staticmethod
@@ -3148,7 +3149,14 @@ index 275fbb3..f0368d4 100644
 +                b'{"id":"x","activation-status":"FAILEDACTIVATION"}',
 +                (True, True, False, True),
 +            ),
-+            (200, "text/html", b"<form>", (False, False, False, False)),
++            (
++                200,
++                "application/json",
++                b'{"id":"x","activationStatus":"FAILEDACTIVATION"}',
++                (True, True, False, True),
++            ),
++            (200, "Text/HTML; x=y", b"<form>", (False, False, False, False)),
++            (200, "application/xhtml+xml", b"<form>", (False, False, False, False)),
 +            (423, "application/json", b"{}", (False, False, False, False)),
 +        ],
 +    )
@@ -3209,7 +3217,7 @@ index 275fbb3..f0368d4 100644
      @staticmethod
      @FlextInfraTestRunner.nodes.mark.parametrize(
          c.ContextScope.OPERATION,
-@@ -243,8 +388,6 @@ class TestsFlextOracleOicExtension:
+@@ -243,8 +395,6 @@ class TestsFlextOracleOicExtension:
              "connect",
              "list",
              "execute",
