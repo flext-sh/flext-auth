@@ -1,5 +1,5 @@
 diff --git a/docs/architecture/adr/040-outbound-http-capability-ownership.md b/docs/architecture/adr/040-outbound-http-capability-ownership.md
-index 841cceb92..93c9d0eba 100644
+index 841cceb92..a7403b700 100644
 --- a/docs/architecture/adr/040-outbound-http-capability-ownership.md
 +++ b/docs/architecture/adr/040-outbound-http-capability-ownership.md
 @@ -70,6 +70,10 @@ secret with `&`, `%` or `+` is corrupted, and it requests a token for every call
@@ -25,8 +25,8 @@ index 841cceb92..93c9d0eba 100644
 +instance is available. The library itself disagreed with it in the address, in the scope
 +and in the instance name. The
 +[contract table](../../plans/2026-12-25-outbound-http-completion.md#contract-of-the-oracle-integration-service)
-+records each point. The merge does not wait for a real
-+instance; the exit of slice 5 does: one run against it, which confirms the table.
++records each point. The merge does not wait for a real instance. The exit of slice 5
++does: one run against it, which confirms the table.
 +
 +A read of a collection has three outcomes: a page, the end, or a failure. An answer
 +outside 2xx, a page without its declared field and a read that cannot advance are
@@ -243,7 +243,7 @@ index e3c82ebd4..2731a9423 100644
  | Slice | Repository             | Refactor what exists                                                                 | Exit                                                                     |
  | ----- | ---------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
 diff --git a/docs/prd/platform/outbound-http.md b/docs/prd/platform/outbound-http.md
-index 20d649ba0..476653685 100644
+index 20d649ba0..8f7e3962f 100644
 --- a/docs/prd/platform/outbound-http.md
 +++ b/docs/prd/platform/outbound-http.md
 @@ -3,7 +3,7 @@
@@ -336,10 +336,10 @@ index 20d649ba0..476653685 100644
  
 -Until slice 5, the tap keeps a live defect: a client secret with `&`, `%` or `+` is
 -corrupted.
-+Until slice 5, the tap keeps live defects: it refuses every page that carries `hasMore` or
-+`totalResults`, it corrupts a client secret with `&`, `%` or `+`, and an answer `{}` ends as
-+an empty extraction. The published contract of
-+the service, the steps and their beads are in the
++Until slice 5, the tap keeps live defects: it refuses every page that carries `hasMore`
++or `totalResults`, it corrupts a client secret with `&`, `%` or `+`, and an answer `{}`
++ends as an empty extraction. The published contract of the service, the steps and their
++beads are in the
 +[completion plan](../../plans/2026-12-25-outbound-http-completion.md).
  
  ## Direction
