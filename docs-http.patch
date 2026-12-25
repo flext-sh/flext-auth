@@ -42,6 +42,45 @@ index 841cceb92..7dad6ac68 100644
  
  ## Operator decisions
  
+diff --git a/docs/guides/engine.md b/docs/guides/engine.md
+index 08e2e356e..e9a167a9a 100644
+--- a/docs/guides/engine.md
++++ b/docs/guides/engine.md
+@@ -7,6 +7,7 @@
+ - [Deprecation window](#deprecation-window)
+ - [Correction authority](#correction-authority)
+ - [Blocked capabilities](#blocked-capabilities)
++- [Measured limits of the locked Rope](#measured-limits-of-the-locked-rope)
+ 
+ <!-- TOC END -->
+ 
+@@ -193,3 +194,26 @@ keeps its source; an alternative parser is never silently kept. The site stays
+ a violation and the rule is completed at its owner
+ ([ADR-028 Decision 21](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-21),
+ item 5).
++
++## Measured limits of the locked Rope
++
++Measured on 2026-12-25 with the revision that `flext-infra` locks, 1.15.2+dc.13
++(`94d01ea9`), by calling Rope itself on small projects. The engine can refuse a case before
++it reaches Rope. Measure again when the lock moves.
++
++| Case                                                                      | Result                                                                | What a rule does                                                                       |
++| ------------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
++| `organize_imports` over `from pkg.a import *` that only re-exports        | The import is deleted, and the file stays empty                       | Never organizes a package initializer; the generator owns it                           |
++| `Rename` of a Pydantic field                                              | `M(name="a")`, dictionary keys and JSON keep the old name, in silence | Treats a field name as a published contract: refuse, or move it with an alias          |
++| `Restructure` over an expression with a comment inside                    | The comment is lost                                                   | Refuses the site                                                                       |
++| `Rename` of a PEP 695 type parameter                                      | Refused with an error                                                 | Lists the site as refused                                                              |
++| `except A, B:` without parentheses (PEP 758)                              | Not parsed: the interpreter is Python 3.13                            | Nothing until the interpreter moves                                                    |
++| `MultiProjectRefactoring`                                                 | One project after another, with no common transaction                 | Computes every change first, then publishes producers before consumers                 |
++
++Three limits reported for the upstream project do not exist in this revision: patterns over
++functions with annotated parameters work, and the two reported forms of a sequence in
++`match` and the f-strings of PEP 701 keep every byte.
++
++Published advice for large codemods also says to undo everything when one repository fails,
++and to choose the sites with the standard `ast` module. Neither applies here: a defect is
++corrected forward, and Rope alone reads Python.
 diff --git a/docs/plano.md b/docs/plano.md
 index 41a3bab71..832ae5ada 100644
 --- a/docs/plano.md
@@ -104,10 +143,10 @@ index 41a3bab71..832ae5ada 100644
 +4. External entries stay with their owner sessions.
 diff --git a/docs/plans/2026-12-25-outbound-http-completion.md b/docs/plans/2026-12-25-outbound-http-completion.md
 new file mode 100644
-index 000000000..8344f9247
+index 000000000..c775187cc
 --- /dev/null
 +++ b/docs/plans/2026-12-25-outbound-http-completion.md
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,226 @@
 +# Outbound HTTP: plan to finish it, and goal prompt
 +
 +- **Requirements:** [outbound HTTP PRD](../prd/platform/outbound-http.md)
@@ -207,18 +246,19 @@ index 000000000..8344f9247
 +
 +## Steps
 +
-+| Step | Repository                | Change                                                                                                                                                                                                                                                                         | Leaves                                                                                        | Waits for  |
-+| ---- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | ---------- |
-+| 1    | `flext-infra`             | A generated facade stops publishing a name whose family part was deleted                                                                                                                                                                                                       | the failure of `make gen` after a part is deleted                                             | -          |
-+| 2    | `flext-auth`              | Corrections of the review of #215: a session ends with its token, the port belongs to the service and not to its options model, secrets stay out of errors                                                                                                                     | the port in the options model                                                                 | -          |
-+| 3    | `flext-oracle-wms`        | One client over `FlextApi`; the account goes only to the configured instance                                                                                                                                                                                                   | `http_client.py`, the token methods of `auth.py`                                              | 1          |
-+| 4    | `flext-oracle-oic`        | Token from `FlextAuthClientCredentials`; the [published contract](#contract-of-the-oracle-integration-service); a page reader that is whole or fails                                                                                                                           | nine token and client methods                                                                 | 2          |
-+| 5    | `flext-tap-oracle-oic`    | Reads through the client of step 4                                                                                                                                                                                                                                             | `authenticator.py`, `client.py`, `tap_streams.py`, the envelope model                         | 4          |
-+| 6    | `flext-oracle-oic`        | Each remaining operation follows the REST reference or leaves: activation, schedules, file transfer, filters, health and metrics; `max_retries`, which has no effect; the refresh and validate operations, which always fail                                                   | the operations without a documented endpoint                                                  | 4, D-2     |
-+| 7    | `flext-tap-oracle-oic`    | A record without `lastUpdated` is a row and not a crash; `include_infrastructure` works in the command or leaves                                                                                                                                                               | a setting without effect                                                                      | 5          |
-+| 8    | `flext-quality`           | One link checker over the client, with redirects up to a declared limit                                                                                                                                                                                                        | `requests`, `aiohttp`, two of the three checkers and one repeated request                     | D-1        |
-+| 9    | locks and declarations    | `make upg` where the lock still has `httpx` 0.29.0: `flext`, `flext-dbt-oracle-wms`, `flext-tap-oracle-wms` (and `flext-auth`, in step 2); `flext-target-oracle-oic` stops declaring `flext-api`, which it never imports                                                       | [CVE-2026-142228](https://security-tracker.debian.org/tracker/CVE-2026-142228) in the locks   | 3, 4       |
-+| 10   | consumers outside FLEXT   | Their own record, in the governance catalog of the operator: `docs/prd/plataforma/http-de-saida-consumidores.md`                                                                                                                                                               | direct HTTP libraries and hand-written headers                                                | 2          |
++| Step | Repository              | Change                                                                                                                                                                                                                       | Leaves                                                                                      | Waits for |
++| ---- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------- |
++| 1    | `flext-infra`           | A generated facade stops publishing a name whose family part was deleted                                                                                                                                                     | the failure of `make gen` after a part is deleted                                           | -         |
++| 2    | `flext-auth`            | Corrections of the review of #215: a session ends with its token, the port belongs to the service and not to its options model, secrets stay out of errors                                                                   | the port in the options model                                                               | -         |
++| 3    | `flext-oracle-wms`      | One client over `FlextApi`; the account goes only to the configured instance                                                                                                                                                 | `http_client.py`, the token methods of `auth.py`                                            | 1         |
++| 4    | `flext-oracle-oic`      | Token from `FlextAuthClientCredentials`; the [published contract](#contract-of-the-oracle-integration-service); a page reader that is whole or fails                                                                         | nine token and client methods                                                               | 2         |
++| 5a   | `flext-meltano`         | The command of a declarative tap returns the failure code of a refused configuration                                                                                                                                         | an empty extraction that looks like success                                                 | -         |
++| 5    | `flext-tap-oracle-oic`  | Reads through the client of step 4                                                                                                                                                                                           | `authenticator.py`, `client.py`, `tap_streams.py`, the envelope model                       | 4, 5a     |
++| 6    | `flext-oracle-oic`      | Each remaining operation follows the REST reference or leaves: activation, schedules, file transfer, filters, health and metrics; `max_retries`, which has no effect; the refresh and validate operations, which always fail | the operations without a documented endpoint                                                | 4, D-2    |
++| 7    | `flext-tap-oracle-oic`  | A record without `lastUpdated` is a row and not a crash; `include_infrastructure` works in the command or leaves                                                                                                             | a setting without effect                                                                    | 5         |
++| 8    | `flext-quality`         | One link checker over the client, with redirects up to a declared limit                                                                                                                                                      | `requests`, `aiohttp`, two of the three checkers and one repeated request                   | D-1       |
++| 9    | locks and declarations  | `make upg` where the lock still has `httpx` 0.29.0: `flext`, `flext-dbt-oracle-wms`, `flext-tap-oracle-wms` (and `flext-auth`, in step 2); `flext-target-oracle-oic` stops declaring `flext-api`, which it never imports     | [CVE-2026-142228](https://security-tracker.debian.org/tracker/CVE-2026-142228) in the locks | 3, 4      |
++| 10   | consumers outside FLEXT | Their own record, in the governance catalog of the operator: `docs/prd/plataforma/http-de-saida-consumidores.md`                                                                                                             | direct HTTP libraries and hand-written headers                                              | 2         |
 +
 +## How to run a step
 +
@@ -283,6 +323,7 @@ index 000000000..8344f9247
 +| A refused setting raised in place of a failed result                          | Build the client inside the result                                     |
 +| `null` was valid in the schema and refused by the model                       | The schema of the command and the model accept the same values         |
 +| A generated facade kept the name of a deleted part                            | Run `make gen` after each deletion, before the tests                   |
++| A command with a refused configuration ended with code 0                      | Assert the exit code of the refused case, not only of the good one     |
 +| Thirteen mutations of the code were not detected by its tests                 | Item 7 of the goal prompt                                              |
 +
 +## Automation that already does the work
@@ -319,18 +360,19 @@ index 000000000..8344f9247
 +
 +## Progress
 +
-+| Step | Bead            | Pull request | State on 2026-12-25                                                |
-+| ---- | --------------- | ------------ | ------------------------------------------------------------------ |
-+| 1    | `flext-0kmbr.3` | -            | Written, reviewed, corrected; in the commit queue                  |
-+| 2    | `flext-0kmbr.1` | -            | Written and reviewed; waits for a lock update of another session   |
-+| 3    | `flext-0kmbr.2` | -            | Written and reviewed; waits for step 1                             |
-+| 4    | `flext-0kmbr.4` | -            | Written, reviewed, corrected; waits for step 2                     |
-+| 5    | `flext-0kmbr.5` | -            | Written, reviewed, corrected; waits for step 4                     |
-+| 6    | `flext-0kmbr.6` | -            | Not started                                                        |
-+| 7    | -               | -            | Not started                                                        |
-+| 8    | -               | -            | Not started; waits for D-1                                         |
-+| 9    | -               | -            | Not started                                                        |
-+| 10   | -               | -            | Not started                                                        |
++| Step | Bead            | Pull request | State on 2026-12-25                                              |
++| ---- | --------------- | ------------ | ---------------------------------------------------------------- |
++| 1    | `flext-0kmbr.3` | -            | Written, reviewed, corrected; in the commit queue                |
++| 2    | `flext-0kmbr.1` | -            | Written and reviewed; waits for a lock update of another session |
++| 3    | `flext-0kmbr.2` | -            | Written and reviewed; waits for step 1                           |
++| 4    | `flext-0kmbr.4` | -            | Written, reviewed, corrected; waits for step 2                   |
++| 5a   | `flext-0kmbr.8` | -            | Written; found by the second review of step 5                    |
++| 5    | `flext-0kmbr.5` | -            | Written, reviewed, corrected; waits for steps 4 and 5a           |
++| 6    | `flext-0kmbr.6` | -            | Not started                                                      |
++| 7    | -               | -            | Not started                                                      |
++| 8    | -               | -            | Not started; waits for D-1                                       |
++| 9    | -               | -            | Not started                                                      |
++| 10   | -               | -            | Not started                                                      |
 diff --git a/docs/prd/platform/outbound-http.md b/docs/prd/platform/outbound-http.md
 index 64c15c716..d4f6eb8d2 100644
 --- a/docs/prd/platform/outbound-http.md
