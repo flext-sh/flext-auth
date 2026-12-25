@@ -28,13 +28,13 @@ src/flext_auth/
 
 ## Code Map
 
-| Symbol            | Kind    | Location                              | Role                                      |
-| ----------------- | ------- | ------------------------------------- | ----------------------------------------- |
-| `FlextAuth`       | class   | `api.py`                              | application/provider MRO composition root |
-| `AuthService`     | class   | `services/auth_service.py`            | auth lifecycle                            |
-| `ProviderService` | class   | `services/provider_service.py`        | provider orchestration                    |
-| `FlextAuthClientCredentials` | class | `client_credentials.py` | outbound OAuth 2.0 client credentials |
-| registry          | modules | `_registry/{base,lookup,mutation}.py` | provider selection                        |
+| Symbol                       | Kind    | Location                              | Role                                      |
+| ---------------------------- | ------- | ------------------------------------- | ----------------------------------------- |
+| `FlextAuth`                  | class   | `api.py`                              | application/provider MRO composition root |
+| `AuthService`                | class   | `services/auth_service.py`            | auth lifecycle                            |
+| `ProviderService`            | class   | `services/provider_service.py`        | provider orchestration                    |
+| `FlextAuthClientCredentials` | class   | `client_credentials.py`               | outbound OAuth 2.0 client credentials     |
+| registry                     | modules | `_registry/{base,lookup,mutation}.py` | provider selection                        |
 
 ## Conventions (specific to this package)
 
@@ -56,8 +56,10 @@ src/flext_auth/
   `p.Auth.ConfigurableProvider` lifecycle before removal. JWT supplies that capability;
   unsupported providers fail without mutation. Token lookups are not cached.
 - Settings declaration contract, independent of the historical module spelling:
-  `@field_validator`
-  normalization + `@computed_field @property` derived secret, nothing else.
+  `@field_validator` normalization, nothing else.
+- A secret that is received or stored is a `t.SecretStr`, read with
+  `get_secret_value()` where it signs or is sent. An issued token stays text for its
+  consumer and its field declares `repr=False`.
 - Config/settings canonical pattern: ADR-005 (SSOT) and ADR-024 (DI config contract).
 - Codemod governance (ast-grep + make mod): ADR-014.
 

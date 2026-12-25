@@ -2,7 +2,8 @@
 
 Every token is signed by a real realm whose signing keys are served over HTTP,
 so verification runs the production key-fetch and signature path. Each
-rejection asserts the failure the owning check declares.
+rejection asserts the failure and the code the owning check declares, because a
+transport maps the code to its own answer (ADR-041 Decision 6).
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -190,6 +191,7 @@ class TestsFlextAuthKeycloakProvider:
                 keycloak_realm.bearer(claims), required_scope=rule.scope
             ),
             has=c.Auth.KEYCLOAK_MISSING_SCOPE,
+            code=c.ErrorCode.AUTHORIZATION_ERROR,
         )
 
     @staticmethod
@@ -245,6 +247,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(keycloak_realm.bearer({"groups": "not-a-list"})),
             has="Keycloak claim validation",
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
@@ -290,6 +293,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(bearer, required_scope=rule.scope),
             has=c.Auth.KEYCLOAK_REJECTED_CREDENTIAL,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
@@ -306,6 +310,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(bearer, required_scope=rule.scope),
             has=c.Auth.KEYCLOAK_NOT_ACCESS_CREDENTIAL,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
@@ -322,6 +327,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(bearer, required_scope=rule.scope),
             has=c.Auth.KEYCLOAK_REJECTED_CREDENTIAL,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
@@ -337,6 +343,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(bearer, required_scope=rule.scope),
             has=c.Auth.KEYCLOAK_REJECTED_CREDENTIAL,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
@@ -348,7 +355,7 @@ class TestsFlextAuthKeycloakProvider:
         rule = config.Auth.keycloak.scope_rules[0]
         token = u.Tests.sign_shared_secret_token(
             keycloak_realm.access_claims(TestsFlextAuthKeycloakProvider.first_rule()),
-            keycloak_realm.settings().Auth.secret_key,
+            keycloak_realm.settings().Auth.secret_key.get_secret_value(),
             keycloak_realm.key_id,
         )
         tm.fail(
@@ -357,6 +364,7 @@ class TestsFlextAuthKeycloakProvider:
                 required_scope=rule.scope,
             ),
             has=c.Auth.KEYCLOAK_REJECTED_CREDENTIAL,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
@@ -375,6 +383,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(bearer),
             has=c.Auth.KEYCLOAK_SIGNING_KEYS_UNAVAILABLE,
+            code=c.ErrorCode.EXTERNAL_SERVICE_ERROR,
         )
 
     @staticmethod
@@ -387,4 +396,5 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize("Basic opaque-credential"),
             has=c.Auth.KEYCLOAK_MISSING_BEARER,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )

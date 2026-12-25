@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import MutableSequence
 
-from flext_auth import FlextAuthRegistry, c, m, p, u
+from flext_auth import FlextAuthRegistry, c, m, p, t, u
 
 
 class FlextAuthProviderService(FlextAuthRegistry):
@@ -32,10 +32,12 @@ class FlextAuthProviderService(FlextAuthRegistry):
             provider rejects the credentials.
 
         """
-        credentials = m.Auth.CredentialValidation(username=username, password=password)
+        credentials = m.Auth.CredentialValidation(
+            username=username, password=t.SecretStr(password)
+        )
         payload = u.json_dict_adapter().validate_python({
             "username": credentials.username,
-            "password": credentials.password,
+            "password": credentials.password.get_secret_value(),
             "metadata": credentials.metadata,
         })
         return self.fetch_provider(provider).flat_map(
