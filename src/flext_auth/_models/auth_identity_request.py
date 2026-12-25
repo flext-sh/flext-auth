@@ -38,7 +38,7 @@ class FlextAuthModelsAuthIdentityRequest:
             ),
         ]
         credential: Annotated[
-            str,
+            t.SecretStr,
             m.Field(
                 ...,
                 min_length=c.Auth.CREDENTIALS_PASSWORD_MIN_LENGTH,

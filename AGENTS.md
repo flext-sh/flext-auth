@@ -43,8 +43,8 @@ src/flext_auth/
 - `api.py` alone composes the registry and service graph. Each `FlextAuth()` owns
   its registry; sharing requires explicit injection of the same `p.Registry`.
   Services inherit required, excluded `t.Port[p.*]` fields from `m.Auth` options.
-- Builtin provider selection and optional admin provisioning live only in the API
-  composition root. Services do not construct managers, registries or providers.
+- Builtin provider selection lives only in the API composition root. Services do not
+  construct managers, registries or providers.
 - The service base consumes `p.Auth.Settings` and core `p.RuntimeBootstrapOptions`;
   concrete models appear only at runtime construction/validation boundaries.
 - Token audits use the inherited service logger and retain decision/user/kind data,
@@ -56,10 +56,11 @@ src/flext_auth/
   `p.Auth.ConfigurableProvider` lifecycle before removal. JWT supplies that capability;
   unsupported providers fail without mutation. Token lookups are not cached.
 - Settings declaration contract, independent of the historical module spelling:
-  `@field_validator` normalization, nothing else.
+  validators normalize or refuse; no derived field.
 - A secret that is received or stored is a `t.SecretStr`, read with
   `get_secret_value()` where it signs or is sent. An issued token stays text for its
-  consumer and its field declares `repr=False`.
+  consumer and its field declares `repr=False`. A JSON dump holds the mask, not the
+  secret: a provider configuration refuses it.
 - Config/settings canonical pattern: ADR-005 (SSOT) and ADR-024 (DI config contract).
 - Codemod governance (ast-grep + make mod): ADR-014.
 

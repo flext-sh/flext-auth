@@ -216,5 +216,22 @@ class FlextAuthModelsAuthProviderConfig:
         collection keeps the identity fields first.
         """
 
+        @m.field_validator("secret_key", "client_secret")
+        @classmethod
+        def _refuse_the_mask(cls, value: t.SecretStr | None) -> t.SecretStr | None:
+            """Refuse the text that a JSON dump writes in place of a secret.
+
+            Returns:
+                The secret, unchanged.
+
+            Raises:
+                ValueError: If the value is the mask, which anybody can read.
+
+            """
+            if value and value.get_secret_value() == str(value):
+                msg = "the mask of a secret is not the secret"
+                raise ValueError(msg)
+            return value
+
 
 __all__: list[str] = ["FlextAuthModelsAuthProviderConfig"]

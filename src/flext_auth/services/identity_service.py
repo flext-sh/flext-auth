@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import MutableSequence, Sequence
 from datetime import timedelta
 
-from flext_auth import c, m, p, r, s, u
+from flext_auth import c, m, p, r, s, t, u
 
 
 class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
@@ -210,19 +210,19 @@ class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
             user_roles = roles
         normalized_contact = contact.lower()
         try:
+            min_length = c.Auth.CREDENTIAL_MIN_LENGTH
+            if len(credential) < min_length:
+                return r[p.Auth.Identity].fail(
+                    f"Credential must be at least {min_length} characters long",
+                )
             request = m.Auth.AuthIdentityRequest(
                 name=name,
                 contact=normalized_contact,
-                credential=credential,
+                credential=t.SecretStr(credential),
                 roles=user_roles,
             )
         except c.EXC_BROAD_IO_TYPE as exc:
             return r[p.Auth.Identity].fail_op("Identity creation", exc)
-        min_length = c.Auth.CREDENTIAL_MIN_LENGTH
-        if len(credential) < min_length:
-            return r[p.Auth.Identity].fail(
-                f"Credential must be at least {min_length} characters long",
-            )
         return self._hash_credential(credential).flat_map(
             lambda credential_hash: self.identity_manager.create_user(
                 username=request.name,
