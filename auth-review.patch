@@ -273,7 +273,7 @@ index 9b788a2..b290acb 100644
  
  __all__: list[str] = ["FlextAuthOAuth2Tokens"]
 diff --git a/tests/unit/test_client_credentials.py b/tests/unit/test_client_credentials.py
-index 7e73e5e..09a9d28 100644
+index 7e73e5e..9f0d3e3 100644
 --- a/tests/unit/test_client_credentials.py
 +++ b/tests/unit/test_client_credentials.py
 @@ -9,12 +9,26 @@ SPDX-License-Identifier: MIT
@@ -335,7 +335,7 @@ index 7e73e5e..09a9d28 100644
 +    @staticmethod
 +    def test_a_refused_configuration_never_quotes_the_secret() -> None:
 +        """The validation error of a wrong registration hides its input."""
-+        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError) as error:
++        with FlextInfraTestRunner.nodes.raises(c.ValidationError) as error:
 +            FlextAuthClientCredentials.model_validate({
 +                "token_endpoint": "https://issuer.example/token",
 +                "client_secret": "PRIVATE",
