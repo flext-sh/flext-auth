@@ -289,10 +289,10 @@ index 984cba1..0000000
 -    "FlextTapOracleOicProtocolsEnvelope",
 -]
 diff --git a/src/flext_tap_oracle_oic/_settings.py b/src/flext_tap_oracle_oic/_settings.py
-index 35f96df..f28f633 100644
+index ed51a8b..84b5c46 100644
 --- a/src/flext_tap_oracle_oic/_settings.py
 +++ b/src/flext_tap_oracle_oic/_settings.py
-@@ -42,36 +42,30 @@ class FlextTapOracleOicSettings(FlextSettings):
+@@ -42,42 +42,26 @@ class FlextTapOracleOicSettings(FlextSettings):
                  description="OAuth token URL",
              ),
          ] = f"{_DEFAULT_BASE_URL}/oauth/token"
@@ -305,27 +305,28 @@ index 35f96df..f28f633 100644
              m.Field(
 -                validation_alias=m.AliasChoices("oauth_audience", "oauth_scope"),
 -                description="OAuth audience; oauth_scope in the Singer configuration",
-+                description="Instance audience; composes the two documented scopes"
-             ),
+-            ),
 -        ] = "urn:opc:resource:consumer:all"
 -        base_url: Annotated[
 -            str,
-+        ] = None
-+        oic_url: Annotated[str, m.Field(description="OIC instance URL")] = (
-+            _DEFAULT_BASE_URL
-+        )
-+        integration_instance: Annotated[
-+            str | None,
-             m.Field(
+-            m.Field(
 -                validation_alias=m.AliasChoices("base_url", "oic_url"),
--                description="OIC base URL; oic_url in the Singer configuration",
-+                description="Service instance name, required by Oracle Integration 3"
+-                description="OIC host URL; oic_url in the Singer configuration",
++                description="Instance audience; composes the two documented scopes"
              ),
 -        ] = _DEFAULT_BASE_URL
++        ] = None
++        oic_url: Annotated[str, m.Field(description="OIC host URL")] = _DEFAULT_BASE_URL
+         integration_instance: Annotated[
+             str | None,
+-            m.Field(
+-                description="Service instance name; required by a design-time URL",
+-            ),
++            m.Field(description="Service instance name; required by a design-time URL"),
+         ] = None
 -        timeout: Annotated[int, m.Field(ge=1, description="HTTP timeout (s)")] = 30
 -        max_retries: Annotated[int, m.Field(ge=0, description="Max retries")] = 3
 -        page_size: Annotated[int, m.Field(ge=1, description="Page size")] = 10
-+        ] = None
 +        request_timeout: Annotated[int, m.Field(ge=1, description="Timeout (s)")] = 30
 +        page_size: Annotated[int, m.Field(ge=1, description="Records per page")] = 50
          include_infrastructure: Annotated[
@@ -485,10 +486,10 @@ index 5bffd75..0000000
 -__all__: list[str] = ["FlextTapOracleOicAuthenticator"]
 diff --git a/src/flext_tap_oracle_oic/client.py b/src/flext_tap_oracle_oic/client.py
 deleted file mode 100644
-index 6f6555e..0000000
+index c05dad9..0000000
 --- a/src/flext_tap_oracle_oic/client.py
 +++ /dev/null
-@@ -1,171 +0,0 @@
+@@ -1,191 +0,0 @@
 -"""Oracle Integration Cloud API client.
 -
 -Copyright (c) 2025 FLEXT Team. All rights reserved.
@@ -540,18 +541,21 @@ index 6f6555e..0000000
 -        })
 -        self._api_client = FlextApi(runtime_settings=api_config)
 -
--    def get(self, endpoint: str) -> p.Result[FlextApiProtocols.Api.HttpResponse]:
+-    def get(
+-        self, endpoint: str, query: Mapping[str, str | int] | None = None
+-    ) -> p.Result[FlextApiProtocols.Api.HttpResponse]:
 -        """Perform an authenticated GET request to the OIC API.
 -
 -        Args:
--            endpoint: API path relative to the configured OIC base URL.
+-            endpoint: Path below the documented API path of the OIC host.
+-            query: Optional query parameters of the endpoint.
 -
 -        Returns:
 -            Result succeeding with the HTTP response, or failing with the
 -            auth, transport, or HTTP-status error.
 -
 -        """
--        return self._dispatch(endpoint)
+-        return self._dispatch(endpoint, query=query)
 -
 -    def post(
 -        self,
@@ -561,7 +565,7 @@ index 6f6555e..0000000
 -        """Perform an authenticated POST request to the OIC API.
 -
 -        Args:
--            endpoint: API path relative to the configured OIC base URL.
+-            endpoint: Path below the documented API path of the OIC host.
 -            data: Optional JSON request body mapping.
 -
 -        Returns:
@@ -577,13 +581,15 @@ index 6f6555e..0000000
 -        *,
 -        is_post: bool = False,
 -        body: str | None = None,
+-        query: Mapping[str, str | int] | None = None,
 -    ) -> p.Result[FlextApiProtocols.Api.HttpResponse]:
 -        """Send one authenticated request and normalize its outcome.
 -
 -        Args:
--            endpoint: API path relative to the configured OIC base URL.
+-            endpoint: Path below the documented API path of the OIC host.
 -            is_post: Send a POST instead of a GET request.
 -            body: Encoded request body for POST requests.
+-            query: Query parameters; the configured service instance joins them.
 -
 -        Returns:
 -            Result succeeding with the HTTP response, or failing with the
@@ -595,14 +601,29 @@ index 6f6555e..0000000
 -            return r[FlextApiProtocols.Api.HttpResponse].fail(
 -                f"Failed to get auth headers: {headers_result.error}",
 -            )
+-        oic = self.settings.TapOracleOic
 -        url = (
--            f"{self.settings.TapOracleOic.base_url.rstrip('/')}/{endpoint.lstrip('/')}"
+-            f"{oic.base_url.rstrip('/')}{c.TapOracleOic.OIC_API_BASE_PATH}"
+-            f"/{endpoint.lstrip('/')}"
 -        )
+-        instance = (
+-            {"integrationInstance": oic.integration_instance}
+-            if oic.integration_instance
+-            else {}
+-        )
+-        request_kwargs = {"params": {**(query or {}), **instance}}
 -        try:
 -            response_result = (
--                self._api_client.post(url, data=body, headers=headers_result.value)
+-                self._api_client.post(
+-                    url,
+-                    data=body,
+-                    headers=headers_result.value,
+-                    request_kwargs=request_kwargs,
+-                )
 -                if is_post
--                else self._api_client.get(url, headers=headers_result.value)
+-                else self._api_client.get(
+-                    url, headers=headers_result.value, request_kwargs=request_kwargs
+-                )
 -            )
 -            if response_result.failure:
 -                return r[FlextApiProtocols.Api.HttpResponse].fail_op(
@@ -661,7 +682,7 @@ index 6f6555e..0000000
 -
 -__all__: list[str] = ["FlextTapOracleOicClient"]
 diff --git a/src/flext_tap_oracle_oic/extract.py b/src/flext_tap_oracle_oic/extract.py
-index d71ccd1..70e5684 100644
+index feb7f02..70e5684 100644
 --- a/src/flext_tap_oracle_oic/extract.py
 +++ b/src/flext_tap_oracle_oic/extract.py
 @@ -14,15 +14,7 @@ from __future__ import annotations
@@ -694,8 +715,8 @@ index d71ccd1..70e5684 100644
          records: list[t.JsonMapping] = []
 -        while True:
 -            response = tap.client.get(
--                f"{stream.path}?limit={paginator.page_size}"
--                f"&offset={paginator.current_value}",
+-                stream.path,
+-                {"limit": paginator.page_size, "offset": paginator.current_value},
 -            )
 -            if response.failure:
 -                return r[p.Meltano.FetchResult].from_failure(response)
@@ -752,7 +773,7 @@ index d71ccd1..70e5684 100644
                  and times[-1] < datetime.fromisoformat(str(start))
              )
 diff --git a/src/flext_tap_oracle_oic/tap.py b/src/flext_tap_oracle_oic/tap.py
-index 2e2835d..c3b3a3d 100644
+index c1319cb..21c2c1d 100644
 --- a/src/flext_tap_oracle_oic/tap.py
 +++ b/src/flext_tap_oracle_oic/tap.py
 @@ -11,17 +11,9 @@ from collections.abc import MutableMapping, Sequence
@@ -775,11 +796,10 @@ index 2e2835d..c3b3a3d 100644
  from flext_tap_oracle_oic._models import (
      FlextTapOracleOicModelsBase,
      FlextTapOracleOicModelsStreams,
-@@ -46,7 +38,28 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
+@@ -49,11 +41,26 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
+                 "type": "string",
+                 "description": "OIC host URL, without the API path",
              },
-             "oauth_token_url": {"type": "string", "description": "OAuth2 token URL"},
-             "oic_url": {"type": "string", "description": "OIC instance URL"},
--            "oauth_scope": {"type": ["string", "null"], "description": "OAuth2 scope"},
 +            "oauth_scope": {
 +                "type": ["string", "null"],
 +                "description": "OAuth2 scope, when no audience is given",
@@ -788,12 +808,11 @@ index 2e2835d..c3b3a3d 100644
 +                "type": ["string", "null"],
 +                "description": "Audience of the instance, such as https://host",
 +            },
-+            "integration_instance": {
-+                "type": ["string", "null"],
-+                "description": (
-+                    "Service instance name; Oracle Integration 3 requires it"
-+                ),
-+            },
+             "integration_instance": {
+                 "type": ["string", "null"],
+                 "description": "Service instance name; required by a design-time URL",
+             },
+-            "oauth_scope": {"type": ["string", "null"], "description": "OAuth2 scope"},
 +            "request_timeout": {
 +                "type": "integer",
 +                "description": "Request timeout in seconds",
@@ -805,7 +824,7 @@ index 2e2835d..c3b3a3d 100644
              "include_infrastructure": {
                  "type": ["boolean", "null"],
                  "description": "Include infrastructure streams",
-@@ -84,24 +97,43 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
+@@ -91,24 +98,43 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
              {"TapOracleOic": self._tap_config},
              strict=validate_config,
          )
@@ -861,7 +880,7 @@ index 2e2835d..c3b3a3d 100644
  
      def discover_oic_streams(
          self,
-@@ -184,23 +216,12 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
+@@ -191,23 +217,12 @@ class FlextTapOracleOic(FlextMeltanoAbstractions):
  
  
          """
@@ -1046,7 +1065,7 @@ index 18c15f3..0000000
 -
 -__all__: list[str] = ["FlextTapOracleOicPaginator"]
 diff --git a/tests/unit/test_extract.py b/tests/unit/test_extract.py
-index 4614ee2..2e2669e 100644
+index 5ce8739..2e2669e 100644
 --- a/tests/unit/test_extract.py
 +++ b/tests/unit/test_extract.py
 @@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
@@ -1083,32 +1102,77 @@ index 4614ee2..2e2669e 100644
  
      @classmethod
      def _items(cls, days: range) -> list[t.JsonDict]:
-@@ -73,6 +82,7 @@ class TestsFlextTapOracleOicExtract:
+@@ -46,20 +55,15 @@ class TestsFlextTapOracleOicExtract:
+ 
+     @staticmethod
+     def _sync(
+-        tmp_path: Path,
+-        items: list[t.JsonDict],
+-        stream: str,
+-        saved: str | None,
+-        instance: str | None = None,
++        tmp_path: Path, items: list[t.JsonDict], stream: str, saved: str | None
+     ) -> tuple[int, int, list[int]]:
+         """Run the console command over one stream.
+ 
+         Returns:
+-            The exit status, the records sent and the offsets read at the
+-            documented address for ``instance``.
++            The exit status, the records sent and the offsets read.
+ 
+         """
+-        seen: list[tuple[str, str | None, int]] = []
++        seen: list[tuple[str, int]] = []
+         config_path, state_path = tmp_path / "config.json", tmp_path / "state.json"
+         bookmark: t.JsonDict = (
+             {"replication_key": "lastUpdated", "replication_key_value": saved}
+@@ -70,7 +74,7 @@ class TestsFlextTapOracleOicExtract:
+             tm.ok(u.Cli.json_dumps({"bookmarks": {stream: bookmark}})), "utf-8"
+         )
+         output = io.StringIO()
+-        with u.Tests.oic_server(stream, items, seen) as url:
++        with u.Tests.oic_server(items, seen) as url:
+             config_path.write_text(
+                 tm.ok(
+                     u.Cli.json_dumps({
+@@ -78,7 +82,7 @@ class TestsFlextTapOracleOicExtract:
                          "oauth_client_secret": token_urlsafe(),
                          "oauth_token_url": f"{url}/token",
                          "oic_url": url,
+-                        "integration_instance": instance,
 +                        "integration_instance": "service-1",
                      })
                  ),
                  "utf-8",
-@@ -94,7 +104,11 @@ class TestsFlextTapOracleOicExtract:
-                 message["type"] == "RECORD" and message["stream"] == stream
-                 for message in messages
+@@ -102,9 +106,8 @@ class TestsFlextTapOracleOicExtract:
              ),
--            [offset for path, offset in seen if path == f"/{stream}"],
-+            [
-+                offset
+             [
+                 offset
+-                for path, named, offset in seen
+-                if path == f"{c.TapOracleOic.OIC_API_BASE_PATH}/{stream}"
+-                and named == instance
 +                for path, offset in seen
 +                if path == f"/ic/api/integration/v1/{stream}"
-+            ],
+             ],
          )
  
-     def test_first_run_reads_every_page(self, tmp_path: Path) -> None:
-@@ -103,14 +117,15 @@ class TestsFlextTapOracleOicExtract:
+@@ -114,26 +117,15 @@ class TestsFlextTapOracleOicExtract:
          status, sent, offsets = self._sync(tmp_path, items, "integrations", None)
          tm.that(status, eq=0)
          tm.that(sent, eq=len(items))
 -        tm.that(offsets, eq=[0, self.PAGE, 2 * self.PAGE, 3 * self.PAGE])
+-
+-    def test_design_time_address_names_the_service_instance(
+-        self, tmp_path: Path
+-    ) -> None:
+-        """Every page names the instance a shared design-time host serves."""
+-        items = self._items(range(self.PAGE, -1, -1))
+-        status, sent, offsets = self._sync(
+-            tmp_path, items, "integrations", None, "service-instance"
+-        )
+-        tm.that(status, eq=0)
+-        tm.that(sent, eq=len(items))
+-        tm.that(offsets, eq=[0, self.PAGE])
 +        tm.that(offsets, eq=[0, self.PAGE, 2 * self.PAGE])
  
      @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -1123,7 +1187,7 @@ index 4614ee2..2e2669e 100644
          ],
      )
      def test_saved_position_ends_the_read_only_on_proof(
-@@ -134,3 +149,132 @@ class TestsFlextTapOracleOicExtract:
+@@ -157,3 +149,132 @@ class TestsFlextTapOracleOicExtract:
          tm.that(status, eq=0)
          tm.that(sent, eq=4)
          tm.that(offsets, eq=[0, self.PAGE])
@@ -1330,28 +1394,33 @@ index 5c5b865..eec0db4 100644
 -        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
 -            FlextTapOracleOicPaginator().fetch_next(response)
 diff --git a/tests/utilities.py b/tests/utilities.py
-index 29dcd24..4ba4fbc 100644
+index 2fac423..4ba4fbc 100644
 --- a/tests/utilities.py
 +++ b/tests/utilities.py
-@@ -33,12 +33,15 @@ class TestsFlextTapOracleOicUtilities(FlextTestsUtilities, FlextTapOracleOicUtil
+@@ -33,17 +33,15 @@ class TestsFlextTapOracleOicUtilities(FlextTestsUtilities, FlextTapOracleOicUtil
          @staticmethod
          @contextmanager
          def oic_server(
--            items: Sequence[t.JsonDict], seen: list[tuple[str, int]]
-+            items: Sequence[t.JsonDict],
+-            stream: str,
+             items: Sequence[t.JsonDict],
+-            seen: list[tuple[str, str | None, int]],
 +            seen: list[tuple[str, int]],
 +            granted: list[tuple[str, t.JsonDict]] | None = None,
          ) -> Generator[str]:
-             """Serve a token and one paged collection on a real local socket.
+-            """Serve a token and the pages of ``stream`` on a real local socket.
+-
+-            Any other collection is empty.
++            """Serve a token and one paged collection on a real local socket.
  
              Yields:
--                The base URL; ``seen`` collects the path and offset of each read.
+-                The base URL; ``seen`` collects the path, the named service
+-                instance and the offset of each read.
 +                The base URL; ``seen`` collects the path and offset of each read, and
 +                ``granted`` the client and the form of each token request.
  
              """
  
-@@ -47,16 +50,32 @@ class TestsFlextTapOracleOicUtilities(FlextTestsUtilities, FlextTapOracleOicUtil
+@@ -52,18 +50,32 @@ class TestsFlextTapOracleOicUtilities(FlextTestsUtilities, FlextTapOracleOicUtil
  
                  def do_POST(self) -> None:
                      """Grant a token to any client."""
@@ -1375,11 +1444,14 @@ index 29dcd24..4ba4fbc 100644
                      url = urlsplit(self.path)
                      query = parse_qs(url.query)
                      offset, limit = int(query["offset"][0]), int(query["limit"][0])
+-                    instance = query.get("integrationInstance", [None])[0]
+-                    seen.append((url.path, instance, offset))
+-                    served = items if url.path.endswith(f"/{stream}") else ()
+-                    self.reply({"items": [*served[offset : offset + limit]]})
 +                    if query.get("integrationInstance") != ["service-1"]:
 +                        self.send_error(400, "integrationInstance is required")
 +                        return
-                     seen.append((url.path, offset))
--                    self.reply({"items": [*items[offset : offset + limit]]})
++                    seen.append((url.path, offset))
 +                    self.reply({
 +                        "items": [*items[offset : offset + limit]],
 +                        "hasMore": offset + limit < len(items),
