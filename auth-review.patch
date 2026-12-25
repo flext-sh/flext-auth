@@ -273,7 +273,7 @@ index 9b788a2..b290acb 100644
  
  __all__: list[str] = ["FlextAuthOAuth2Tokens"]
 diff --git a/tests/unit/test_client_credentials.py b/tests/unit/test_client_credentials.py
-index 1ebce70..2cbeef4 100644
+index 1ebce70..e390ebd 100644
 --- a/tests/unit/test_client_credentials.py
 +++ b/tests/unit/test_client_credentials.py
 @@ -9,13 +9,17 @@ SPDX-License-Identifier: MIT
@@ -295,7 +295,7 @@ index 1ebce70..2cbeef4 100644
  
  
  class TestsFlextAuthClientCredentials:
-@@ -164,5 +168,121 @@ class TestsFlextAuthClientCredentials:
+@@ -164,5 +168,128 @@ class TestsFlextAuthClientCredentials:
          tm.fail(provider.refresh("opaque"), has="does not refresh")
          tm.that(provider.supports(), lacks="refresh")
  
@@ -320,6 +320,8 @@ index 1ebce70..2cbeef4 100644
 +            self.Issuer(b"{}"), parameters={"client_assertion": "SIGNED"}
 +        )
 +        tm.that(repr(source), lacks="SIGNED")
++        options = tm.instance(source, m.Auth.ClientCredentialsOptions)
++        tm.that(options.model_dump(), lacks=["client_secret", "parameters"])
 +
 +    @staticmethod
 +    def test_a_refused_configuration_never_quotes_the_secret() -> None:
@@ -367,7 +369,7 @@ index 1ebce70..2cbeef4 100644
 +        provider = tests.FlextAuthOAuth2Provider(
 +            {
 +                "client_id": "urn:app:client",
-+                "client_secret": "secret",
++                "client_secret": "s&cret%=+",
 +                "token_endpoint": "https://issuer.example/token",
 +                "introspection_endpoint": "https://issuer.example/introspect",
 +            },
@@ -378,12 +380,17 @@ index 1ebce70..2cbeef4 100644
 +        tm.that(lifetime, gt=50 if stated else 3500, lt=70 if stated else 3700)
 +        tm.that(
 +            peer.received[0].headers["Authorization"],
-+            eq=u.Api.basic_authorization("urn%3Aapp%3Aclient", "secret"),
++            eq=u.Api.basic_authorization("urn%3Aapp%3Aclient", "s%26cret%25%3D%2B"),
 +        )
 +
 +    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
 +        ("expiry", "reason"),
-+        [(1e20, "out of range"), ("soon", "not a number"), (True, "not a number")],
++        [
++            (1e20, "out of range"),
++            (1e300, "out of range"),
++            ("soon", "not a number"),
++            (True, "not a number"),
++        ],
 +    )
 +    def test_an_expiry_that_is_no_instant_opens_no_session(
 +        self, expiry: float | str, reason: str

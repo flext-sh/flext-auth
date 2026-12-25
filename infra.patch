@@ -1,0 +1,129 @@
+diff --git a/src/flext_infra/_utilities/facade_components.py b/src/flext_infra/_utilities/facade_components.py
+index 17186aa253..4ebc0513c4 100644
+--- a/src/flext_infra/_utilities/facade_components.py
++++ b/src/flext_infra/_utilities/facade_components.py
+@@ -910,13 +910,41 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
+             project.source_text(barrel).encode(c.DEFAULT_ENCODING)
+         ):
+             return None
++        awaited = cls._facade_awaited_names(project, path, directory)
++        bindings = [
++            f"from {owner} import {declaration.get_name()}\n"
++            for _origin, declaration in cls.facade_component_declarations(
++                project, directory
++            )
++            if declaration.get_name() in awaited
++            for owner in (
++                FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
++                    declaration.get_module(), source_project=project
++                ),
++            )
++        ]
++        if not bindings:
++            return None
++        source = project.source_text(barrel) or f"{c.Infra.AUTOGEN_HEADER}\n"
++        return "".join((source, *bindings))
++
++    @staticmethod
++    def _facade_awaited_names(
++        project: p.Infra.RopeProject, path: Path, directory: Path
++    ) -> frozenset[str]:
++        """Read the names a facade imports from its family without a declaration.
++
++        Returns:
++            Each unresolved name whose provider is the family barrel.
++
++        """
+         types = FlextInfraUtilitiesRopeRuntimeTypes
+         module = types.require_source_module(
+             project.get_pymodule(
+                 FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
+             )
+         )
+-        awaited = {
++        return frozenset(
+             binding.imported_name
+             for binding in module.get_scope().get_names().values()
+             if types.imported_name(binding)
+@@ -930,24 +958,9 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
+                     )
+                 )
+             ).success
+-            and provider.value in {directory.resolve(), barrel.resolve()}
+-        }
+-        bindings = [
+-            f"from {owner} import {declaration.get_name()}\n"
+-            for _origin, declaration in cls.facade_component_declarations(
+-                project, directory
+-            )
+-            if declaration.get_name() in awaited
+-            for owner in (
+-                FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
+-                    declaration.get_module(), source_project=project
+-                ),
+-            )
+-        ]
+-        if not bindings:
+-            return None
+-        source = project.source_text(barrel) or f"{c.Infra.AUTOGEN_HEADER}\n"
+-        return "".join((source, *bindings))
++            and provider.value
++            in {directory.resolve(), (directory / c.Infra.INIT_PY).resolve()}
++        )
+ 
+     @classmethod
+     def _facade_foreign_publications(
+@@ -963,6 +976,8 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
+         another package (one moved out of the family, for example) already has
+         that package as its single publisher; re-exporting it from the facade
+         would duplicate the publication and bind the family to an orchestrator.
++        A generated facade also retires a part that its family no longer declares:
++        the export is the previous projection of a deleted module.
+ 
+         Returns:
+             The facade source without those exports and their unused imports,
+@@ -984,6 +999,15 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
+                 project, module, directory, binding.get_object()
+             )
+         }
++        if module.source_code.startswith(c.Infra.AUTOGEN_MARKER):
++            foreign |= cls._facade_awaited_names(
++                project, Path(resource.real_path), directory
++            ).intersection(exports) - {
++                declaration.get_name()
++                for _origin, declaration in cls.facade_component_declarations(
++                    project, directory
++                )
++            }
+         if not foreign:
+             return None
+         retired = FlextInfraUtilitiesRopeModulePatch.rewrite_all_declaration(
+diff --git a/tests/unit/codegen/test_facade_provider_removal.py b/tests/unit/codegen/test_facade_provider_removal.py
+index cad0cffaf7..75d337aba2 100644
+--- a/tests/unit/codegen/test_facade_provider_removal.py
++++ b/tests/unit/codegen/test_facade_provider_removal.py
+@@ -33,8 +33,8 @@ class TestsFlextInfraFacadeProviderRemoval:
+         name ``FlextSampleUtilitiesGone`` from the previous run; regeneration
+         must derive the facade from the providers that exist, not resolve the
+         stale base of its own previous projection — including through a class
+-        nested inside the stale holder, and in the header of the owner class
+-        that holds the elected namespace.
++        nested inside the stale holder, in the header of the owner class that
++        holds the elected namespace, and in the published names.
+         """
+         project, directory, facade = stale_facade_checkout
+         rendered = tm.ok(
+@@ -113,7 +113,12 @@ def stale_facade_checkout(
+         "        class Inner(FlextSampleUtilitiesKept):\n"
+         "            pass\n\n\n"
+         "u = FlextSampleUtilities\n"
+-        "__all__ = ['FlextSampleUtilities', 'u']\n",
++        "__all__ = [\n"
++        "    'FlextSampleUtilities',\n"
++        "    'FlextSampleUtilitiesGone',\n"
++        "    'FlextSampleUtilitiesKept',\n"
++        "    'u',\n"
++        "]\n",
+         encoding=c.DEFAULT_ENCODING,
+     )
+     with FlextInfraRopeWorkspace.open_workspace(root) as rope:
