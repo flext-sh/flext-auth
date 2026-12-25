@@ -19,6 +19,13 @@ class FlextAuthConstantsAuthEnums:
     DEFAULT_ADMIN_ROLES: ClassVar[tuple[str, ...]] = ("ADMIN",)
 
     @unique
+    class ClientAuthentication(StrEnum):
+        """How a confidential client authenticates to the token endpoint."""
+
+        BASIC = "client_secret_basic"
+        POST = "client_secret_post"
+
+    @unique
     class TokenTypes(StrEnum):
         """Token type enumeration - automatic Pydantic validation.
 

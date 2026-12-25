@@ -13,6 +13,7 @@ from flext_auth._models import (
     FlextAuthModelsAuthResponse,
     FlextAuthModelsAuthSession,
     FlextAuthModelsAuthUserIdentityExtras,
+    FlextAuthModelsClientCredentials,
 )
 
 
@@ -23,6 +24,7 @@ class FlextAuthModelsAuth(
     FlextAuthModelsAuthProviderConfig,
     FlextAuthModelsAuthResponse,
     FlextAuthModelsAuthUserIdentityExtras,
+    FlextAuthModelsClientCredentials,
 ):
     """Authentication model namespace assembled from focused Pydantic owners."""
 

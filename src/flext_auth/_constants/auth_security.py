@@ -39,6 +39,11 @@ class FlextAuthConstantsAuthSecurity(FlextAuthConstantsAuthClaims):
     "Default token type for Authorization header."
 
     # ===== OAuth2 Constants =====
+    LOOPBACK_HOSTS: ClassVar[AbstractSet[str]] = frozenset({
+        "127.0.0.1",
+        "::1",
+        "localhost",
+    })
     OAUTH2_SCOPE_DEFAULT: ClassVar[str] = "openid profile email"
     "Default OAuth2 scope."
     OAUTH2_FLOWS: ClassVar[AbstractSet[str]] = frozenset([

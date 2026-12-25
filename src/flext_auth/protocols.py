@@ -11,6 +11,7 @@ from flext_api import FlextApiProtocols
 
 from flext_auth._protocols import (
     FlextAuthProtocolsAuth,
+    FlextAuthProtocolsAuthClientCredentials,
     FlextAuthProtocolsAuthIdentityRequest,
     FlextAuthProtocolsAuthKeycloak,
     FlextAuthProtocolsAuthProviderConfig,
@@ -29,6 +30,7 @@ class FlextAuthProtocols(FlextApiProtocols):
         FlextAuthProtocolsAuthProviderConfig,
         FlextAuthProtocolsAuthResponse,
         FlextAuthProtocolsAuthUserIdentityExtras,
+        FlextAuthProtocolsAuthClientCredentials,
     ):
         """Authentication domain-specific protocols."""
 
