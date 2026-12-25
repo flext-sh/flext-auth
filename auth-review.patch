@@ -273,7 +273,7 @@ index 9b788a2..b290acb 100644
  
  __all__: list[str] = ["FlextAuthOAuth2Tokens"]
 diff --git a/tests/unit/test_client_credentials.py b/tests/unit/test_client_credentials.py
-index 7e73e5e..f1f317e 100644
+index 7e73e5e..09a9d28 100644
 --- a/tests/unit/test_client_credentials.py
 +++ b/tests/unit/test_client_credentials.py
 @@ -9,12 +9,26 @@ SPDX-License-Identifier: MIT
@@ -367,7 +367,7 @@ index 7e73e5e..f1f317e 100644
 +
 +        tm.ok(self._source(SlowIssuer(grant)).call_headers())
 +
-+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("stated", [True, False])
++    @FlextInfraTestRunner.nodes.mark.parametrize("stated", [True, False])
 +    def test_a_session_ends_with_its_token(self, *, stated: bool) -> None:
 +        """``exp`` bounds the session; its absence means one hour."""
 +        now = datetime.now(UTC)
@@ -392,7 +392,7 @@ index 7e73e5e..f1f317e 100644
 +            eq=u.Api.basic_authorization("urn%3Aapp%3Aclient", "s%26cret%25%3D%2B"),
 +        )
 +
-+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
++    @FlextInfraTestRunner.nodes.mark.parametrize(
 +        ("expiry", "reason"),
 +        [
 +            (1e20, "out of range"),
