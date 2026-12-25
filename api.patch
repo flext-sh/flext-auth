@@ -792,10 +792,10 @@ index 4296d10..b9b9d00 100644
                  m.Api.HttpRequest(url="/", sni_hostname=name) for name in requested
 diff --git a/tests/unit/test_redirects.py b/tests/unit/test_redirects.py
 new file mode 100644
-index 0000000..792cc67
+index 0000000..d579793
 --- /dev/null
 +++ b/tests/unit/test_redirects.py
-@@ -0,0 +1,317 @@
+@@ -0,0 +1,318 @@
 +"""Redirect contract of the public clients, read on real loopback servers.
 +
 +Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -1050,10 +1050,11 @@ index 0000000..792cc67
 +            mine = tm.ok(api.get(f"{base_url.replace('://', '://u:p@')}/a"))
 +            tm.ok(api.get(f"{base_url}/a"))
 +            tm.ok(api.get(f"{base_url}/d"))
++            tm.ok(api.get(f"{base_url.replace('://', '://u:p@')}/d"))
 +        tm.that(mine.url, eq=f"{base_url}/c")
 +        tm.that(
 +            [entry[2].get("authorization") for entry in (*home, *abroad)],
-+            eq=["Basic dTpw"] * 3 + [None] * 5,
++            eq=["Basic dTpw"] * 3 + [None] * 4 + ["Basic dTpw"] + [None] * 2,
 +        )
 +
 +    @staticmethod

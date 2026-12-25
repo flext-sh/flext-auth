@@ -1,3 +1,37 @@
+diff --git a/examples/README.md b/examples/README.md
+index 3b4a5c9..c348518 100644
+--- a/examples/README.md
++++ b/examples/README.md
+@@ -381,14 +381,14 @@ ls -la /path/to/project
+ 
+ ### Getting Help
+ 
+-- **Documentation**: [docs/README.md](../docs/README.md)
++- **Documentation**: [docs/index.md](../docs/index.md)
+ - **API Reference** - (*Documentation coming soon*)
+ - **Integration Guide** - (*Documentation coming soon*)
+ - **Troubleshooting** - (*Documentation coming soon*)
+ 
+ ## Related Resources
+ 
+-- **[FLEXT Quality Documentation](../docs/README.md)** - Complete system documentation
++- **[FLEXT Quality Documentation](../docs/index.md)** - Complete system documentation
+ - **API Reference** - REST API and Python SDK documentation
+   (*Documentation coming soon*)
+ - **Integration Guide** - FLEXT ecosystem integration patterns
+diff --git a/examples/basic/simple_analysis/README.md b/examples/basic/simple_analysis/README.md
+index 786b5d7..a73c524 100644
+--- a/examples/basic/simple_analysis/README.md
++++ b/examples/basic/simple_analysis/README.md
+@@ -344,7 +344,7 @@ After mastering this basic example:
+ 
+ ## Related Resources
+ 
+-- **[FLEXT Quality Documentation](../../../docs/README.md)** - Complete system
++- **[FLEXT Quality Documentation](../../../docs/index.md)** - Complete system
+   documentation
+ - **CodeAnalyzer API** - Detailed API reference (*Documentation coming soon*)
+ - **Quality Metrics Guide** - Understanding quality scoring
 diff --git a/pyproject.toml b/pyproject.toml
 index 17478da..5c486cd 100644
 --- a/pyproject.toml
@@ -19,10 +53,10 @@ index 17478da..5c486cd 100644
  ]
  description = "FLEXT Quality - Unified orchestration platform for Claude Code tooling"
 diff --git a/src/flext_quality/_constants/values.py b/src/flext_quality/_constants/values.py
-index 8ca5e34..76cdc72 100644
+index 8ca5e34..e432e9a 100644
 --- a/src/flext_quality/_constants/values.py
 +++ b/src/flext_quality/_constants/values.py
-@@ -79,6 +79,17 @@ class FlextQualityConstantsValues:
+@@ -79,6 +79,43 @@ class FlextQualityConstantsValues:
          "Minimum GitHub path parts for a repository URL."
          LINK_CHECKER_MIN_PATH_PARTS_FOR_DETAILED_REPO: ClassVar[int] = 3
          "Minimum GitHub path parts for a detailed repository URL."
@@ -37,6 +71,32 @@ index 8ca5e34..76cdc72 100644
 +            503,
 +        })
 +        "Statuses that a server without HEAD support answers to it."
++        LINK_CODE_RE: ClassVar[t.RegexPattern] = re.compile(
++            r"^[ \t]*(?P<fence>`{3,}|~{3,}).*?^[ \t]*(?P=fence)[`~]*[ \t]*$"
++            r"|`[^`\n]*\]\([^`\n]*`",
++            re.DOTALL | re.MULTILINE,
++        )
++        "Code fences, and inline code that quotes a link."
++        LINK_INLINE_RE: ClassVar[t.RegexPattern] = re.compile(
++            r"(?=(?:(?P<image>!)|(?<!!))"
++            r"\[(?P<text>(?:!\[[^\]]*\]\([^)]*\)|[^\[\]])*)\]"
++            r"\(\s*(?:<(?P<quoted>[^>\n]*)>|(?P<url>(?:[^()\s<>]|\([^()\s]*\))+))"
++            r"(?:\s+[\"'(][^)]*)?\))"
++        )
++        "Links and images of Markdown, one inside the other included."
++        LINK_HTML_RE: ClassVar[t.RegexPattern] = re.compile(
++            r"<a[^>]+href=[\"'](?P<url>[^\"']+)[\"'][^>]*>(?P<text>[^<]+)</a>",
++            re.IGNORECASE,
++        )
++        "Links written in HTML."
++        LINK_REFERENCE_RE: ClassVar[t.RegexPattern] = re.compile(
++            r"(?<!!)\[(?P<text>[^\[\]]+)\]\[(?P<label>[^\[\]]+)\]"
++        )
++        "Uses of a Markdown link reference."
++        LINK_DEFINITION_RE: ClassVar[t.RegexPattern] = re.compile(
++            r"^ {0,3}\[(?P<label>[^\]]+)\]:\s*<?(?P<url>[^\s>]+)", re.MULTILINE
++        )
++        "Definitions of Markdown link references."
          STYLE_VALIDATOR_MIN_INLINE_CODE_BACKTICKS: ClassVar[int] = 2
          "Minimum inline-code backticks for detecting code-style lines."
          STYLE_VALIDATOR_MAX_LINE_PREVIEW_LENGTH: ClassVar[int] = 50
@@ -131,17 +191,57 @@ index bf7c864..a3c5b0b 100644
  - [ ] Directory structure verified (`ls docs/maintenance/`)
  
  ### ✅ Configuration Ready
+diff --git a/src/flext_quality/docs/config/validation_config.yaml b/src/flext_quality/docs/config/validation_config.yaml
+index 9b2d1ea..93508b6 100644
+--- a/src/flext_quality/docs/config/validation_config.yaml
++++ b/src/flext_quality/docs/config/validation_config.yaml
+@@ -31,7 +31,7 @@ link_validation:
+   max_redirects: 5
+ 
+   # Status code validation
+-  acceptable_status_codes: [200, 201, 202, 206, 301, 302, 303, 307, 308]
++  acceptable_status_codes: [200, 201, 202, 203, 204, 206, 300, 301, 302, 303, 307, 308]
+ 
+   # Content type validation
+   validate_content_type: false
+diff --git a/src/flext_quality/docs/core/maintenance.py b/src/flext_quality/docs/core/maintenance.py
+index 35bb5ba..ae6a410 100644
+--- a/src/flext_quality/docs/core/maintenance.py
++++ b/src/flext_quality/docs/core/maintenance.py
+@@ -118,7 +118,20 @@ class FlextQualityConfigManager:
+             "check_images": True,
+             "follow_redirects": True,
+             "max_redirects": 5,
+-            "acceptable_status_codes": [200, 201, 202, 206, 301, 302, 303, 307, 308],
++            "acceptable_status_codes": [
++                200,
++                201,
++                202,
++                203,
++                204,
++                206,
++                300,
++                301,
++                302,
++                303,
++                307,
++                308,
++            ],
+             "validate_content_type": False,
+             "expected_content_types": ["text/html", "text/plain", "application/json"],
+             "allowed_domains": [],
 diff --git a/src/flext_quality/docs/scripts/audit.py b/src/flext_quality/docs/scripts/audit.py
-index 6529574..f38f8a2 100644
+index 6529574..b27e0b2 100644
 --- a/src/flext_quality/docs/scripts/audit.py
 +++ b/src/flext_quality/docs/scripts/audit.py
-@@ -17,15 +17,14 @@ from __future__ import annotations
+@@ -17,15 +17,15 @@ from __future__ import annotations
  
  from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
  from datetime import datetime, timedelta
 -from http import HTTPStatus
  from pathlib import Path
  from typing import Annotated, Final, override
++from urllib.parse import unquote
  
 -import requests
  from flext_cli import cli
@@ -152,7 +252,7 @@ index 6529574..f38f8a2 100644
  
  
  class FlextQualityDocumentationAuditor:
-@@ -110,6 +109,7 @@ class FlextQualityDocumentationAuditor:
+@@ -110,6 +110,7 @@ class FlextQualityDocumentationAuditor:
          self.audit_rules: p.Quality.AuditRulesConfig = (
              self.config_manager.resolve_audit_rules()
          )
@@ -160,18 +260,23 @@ index 6529574..f38f8a2 100644
          self.style_guide: p.Quality.StyleGuideConfig = (
              self.config_manager.resolve_style_guide()
          )
-@@ -518,6 +518,7 @@ class FlextQualityDocumentationAuditor:
+@@ -517,137 +518,85 @@ class FlextQualityDocumentationAuditor:
+     def check_links_and_references(self, doc_files: Sequence[Path]) -> None:
          """Check links and references for validity."""
          link_validation = self.validation_config.link_validation
-         all_links: MutableSequence[t.HeaderMapping] = []
-+        readable: MutableSequence[Path] = []
-         image_refs: MutableSequence[Mapping[str, str]] = []
-         for file_path in doc_files:
-             read = u.Cli.files_read_text(file_path)
-@@ -530,18 +531,9 @@ class FlextQualityDocumentationAuditor:
-                 })
-                 continue
-             content = read.value
+-        all_links: MutableSequence[t.HeaderMapping] = []
+-        image_refs: MutableSequence[Mapping[str, str]] = []
+-        for file_path in doc_files:
+-            read = u.Cli.files_read_text(file_path)
+-            if read.failure:
+-                self.results.issues.append({
+-                    "type": "link_extraction_error",
+-                    "severity": "medium",
+-                    "file": str(file_path.relative_to(self.project_root)),
+-                    "error": read.error,
+-                })
+-                continue
+-            content = read.value
 -            external_links = u.Quality.compile_pattern(
 -                r"\\[([^\\]]+)\\]\\((https?://[^)]+)\\)",
 -            ).findall(content)
@@ -182,32 +287,44 @@ index 6529574..f38f8a2 100644
 -                    "file": str(file_path.relative_to(self.project_root)),
 -                    "type": "external",
 -                })
-+            readable.append(file_path)
-             internal_links = u.Quality.compile_pattern(
+-            internal_links = u.Quality.compile_pattern(
 -                r"\\[([^\\]]+)\\]\\(([^)]+)\\)",
-+                r"(?<!!)\[([^\]]+)\]\(([^)]+)\)",
-             ).findall(content)
-             for text, link in internal_links:
-                 if not link.startswith(("http://", "https://", "#", "mailto:")):
-@@ -552,7 +544,7 @@ class FlextQualityDocumentationAuditor:
-                         "type": "internal",
-                     })
-             images = u.Quality.compile_pattern(
+-            ).findall(content)
+-            for text, link in internal_links:
+-                if not link.startswith(("http://", "https://", "#", "mailto:")):
+-                    all_links.append({
+-                        "url": link,
+-                        "text": text,
+-                        "file": str(file_path.relative_to(self.project_root)),
+-                        "type": "internal",
+-                    })
+-            images = u.Quality.compile_pattern(
 -                r"!\\[([^\\]]*)\\]\\(([^)]+)\\)",
-+                r"!\[([^\]]*)\]\(([^)]+)\)",
-             ).findall(content)
-             for alt_text, src in images:
-                 image_refs.append({
-@@ -561,46 +553,33 @@ class FlextQualityDocumentationAuditor:
-                     "file": str(file_path.relative_to(self.project_root)),
-                 })
+-            ).findall(content)
+-            for alt_text, src in images:
+-                image_refs.append({
+-                    "src": src,
+-                    "alt": alt_text,
+-                    "file": str(file_path.relative_to(self.project_root)),
+-                })
++        checker = FlextQualityLinkChecker(self.config_dir)
++        links = checker.find_all_links(doc_files)
++        for unread in checker.results.errors:
++            self.results.issues.append({
++                "type": "link_extraction_error",
++                "severity": "medium",
++                "file": self._shown(unread.file),
++                "error": unread.error,
++            })
          if link_validation.check_external:
 -            self._validate_external_links(all_links)
-+            self._validate_external_links(readable)
++            self._validate_external_links(links)
          if link_validation.check_internal:
-             self._validate_internal_links(all_links, doc_files)
+-            self._validate_internal_links(all_links, doc_files)
++            self._validate_internal_links(links)
          if link_validation.check_images:
-             self._validate_images(image_refs)
+-            self._validate_images(image_refs)
++            self._validate_images(links)
  
 -    def _validate_external_links(self, links: Sequence[t.HeaderMapping]) -> None:
 -        """Validate external links."""
@@ -235,26 +352,37 @@ index 6529574..f38f8a2 100644
 -                        ),
 -                    })
 -            except requests.RequestException as e:
--                self.results.issues.append({
--                    "type": "unreachable_external_link",
--                    "severity": "high",
--                    "file": link["file"],
--                    "url": link["url"],
--                    "error": str(e),
--                    "recommendation": "Verify link URL and accessibility",
--                })
-+    def _validate_external_links(self, doc_files: Sequence[Path]) -> None:
++    def _shown(self, file: str | None) -> str:
++        """Name a documentation file from the project root.
++
++        Returns:
++            The relative path.
++
++        """
++        return str(Path(file or "").relative_to(self.project_root))
++
++    def _target(self, link: p.Quality.LinkRecord) -> Path:
++        """Resolve a link of the project to the file it names.
++
++        Returns:
++            The file; a leading separator means the project root.
++
++        """
++        path = unquote(link.url.partition("#")[0])
++        base = self.project_root if path.startswith("/") else Path(link.file).parent
++        return base / path.lstrip("/")
++
++    def _validate_external_links(self, links: Sequence[p.Quality.LinkRecord]) -> None:
 +        """Report the external links that their one checker finds broken."""
 +        checker = FlextQualityLinkChecker(self.config_dir)
-+        broken = checker.validate_links(checker.find_all_links(doc_files)).errors
-+        for link in broken:
++        for link in checker.validate_links(links).errors:
 +            answered = link.status_code is not None
 +            self.results.issues.append({
 +                "type": (
 +                    "broken_external_link" if answered else "unreachable_external_link"
 +                ),
 +                "severity": "high",
-+                "file": str(Path(link.file or "").relative_to(self.project_root)),
++                "file": self._shown(link.file),
 +                "url": link.url,
 +                "status_code": link.status_code,
 +                "error": link.error,
@@ -264,23 +392,84 @@ index 6529574..f38f8a2 100644
 +                    else "Verify link URL and accessibility"
 +                ),
 +            })
++
++    def _validate_internal_links(self, links: Sequence[p.Quality.LinkRecord]) -> None:
++        """Validate internal links."""
++        for link in links:
++            if link.type == "internal" and not self._target(link).exists():
+                 self.results.issues.append({
+-                    "type": "unreachable_external_link",
++                    "type": "broken_internal_link",
+                     "severity": "high",
+-                    "file": link["file"],
+-                    "url": link["url"],
+-                    "error": str(e),
+-                    "recommendation": "Verify link URL and accessibility",
++                    "file": self._shown(link.file),
++                    "target": link.url,
++                    "recommendation": f"Fix broken internal link to '{link.url}'",
+                 })
  
-     def _validate_internal_links(
-         self,
-@@ -618,7 +597,7 @@ class FlextQualityDocumentationAuditor:
-                 link_file_dir = (
-                     Path(file_val).parent if isinstance(file_val, str) else Path()
-                 )
+-    def _validate_internal_links(
+-        self,
+-        links: Sequence[t.HeaderMapping],
+-        doc_files: Sequence[Path],
+-    ) -> None:
+-        """Validate internal links."""
+-        internal_links = [link for link in links if link["type"] == "internal"]
+-        doc_file_names = {str(f.relative_to(self.project_root)) for f in doc_files}
+-        for link in internal_links:
+-            url_val = link["url"]
+-            target_file = (url_val.split("#")[0]) if isinstance(url_val, str) else ""
+-            if target_file and target_file not in doc_file_names:
+-                file_val = link["file"]
+-                link_file_dir = (
+-                    Path(file_val).parent if isinstance(file_val, str) else Path()
+-                )
 -                potential_target = (link_file_dir / target_file).resolve()
-+                potential_target = self.project_root / link_file_dir / target_file
-                 if not potential_target.exists():
-                     self.results.issues.append({
-                         "type": "broken_internal_link",
+-                if not potential_target.exists():
+-                    self.results.issues.append({
+-                        "type": "broken_internal_link",
+-                        "severity": "high",
+-                        "file": link["file"],
+-                        "target": link["url"],
+-                        "recommendation": (
+-                            f"Fix broken internal link to '{link['url']}'"
+-                        ),
+-                    })
+-
+-    def _validate_images(self, images: Sequence[Mapping[str, str]]) -> None:
++    def _validate_images(self, links: Sequence[p.Quality.LinkRecord]) -> None:
+         """Validate image references."""
+-        for image in images:
+-            if image["src"].startswith(("http://", "https://")):
+-                continue
+-            image_path = Path(image["src"])
+-            if not image_path.is_absolute():
+-                file_dir = Path(image["file"]).parent
+-                full_path = (self.project_root / file_dir / image_path).resolve()
+-            else:
+-                full_path = image_path
+-            if not full_path.exists():
++        for link in links:
++            if link.type == "image" and not self._target(link).exists():
+                 self.results.issues.append({
+                     "type": "missing_image",
+                     "severity": "medium",
+-                    "file": image["file"],
+-                    "image_src": image["src"],
+-                    "recommendation": f"Add missing image file: {image['src']}",
++                    "file": self._shown(link.file),
++                    "image_src": link.url,
++                    "recommendation": f"Add missing image file: {link.url}",
+                 })
+ 
+     def calculate_quality_metrics(self) -> None:
 diff --git a/src/flext_quality/docs/scripts/validate.py b/src/flext_quality/docs/scripts/validate.py
-index c817889..4be03cf 100644
+index c817889..2bb917c 100644
 --- a/src/flext_quality/docs/scripts/validate.py
 +++ b/src/flext_quality/docs/scripts/validate.py
-@@ -15,17 +15,14 @@ SPDX-License-Identifier: MIT
+@@ -15,17 +15,15 @@ SPDX-License-Identifier: MIT
  
  from __future__ import annotations
  
@@ -289,6 +478,7 @@ index c817889..4be03cf 100644
 -from http import HTTPStatus
  from pathlib import Path
  from typing import Final, override
++from urllib.parse import unquote
  
 -import requests
 -from flext_api import FlextApiConstants
@@ -299,7 +489,7 @@ index c817889..4be03cf 100644
  
  
  class FlextQualityDocumentationValidator:
-@@ -38,18 +35,9 @@ class FlextQualityDocumentationValidator:
+@@ -38,18 +36,9 @@ class FlextQualityDocumentationValidator:
      class LinkValidator:
          """Advanced link validation and checking system."""
  
@@ -320,8 +510,128 @@ index c817889..4be03cf 100644
              self.results: m.Quality.LinkValidatorResults = (
                  m.Quality.LinkValidatorResults(
                      timestamp=u.now().isoformat(),
-@@ -177,182 +165,26 @@ class FlextQualityDocumentationValidator:
-             return None
+@@ -67,292 +56,38 @@ class FlextQualityDocumentationValidator:
+                 The resulting ``Sequence[p.Quality.LinkRecord]``.
+ 
+             """
+-            all_links: MutableSequence[p.Quality.LinkRecord] = []
+-            for file_path in doc_files:
+-                file_rel_path = str(file_path)
+-                read = u.Cli.files_read_text(file_path)
+-                if read.failure:
+-                    self.results.errors.append(
+-                        m.Quality.LinkCheckResult(
+-                            type="file_read_error",
+-                            file=file_rel_path,
+-                            error=read.error,
+-                        ),
+-                    )
+-                    continue
+-                content = read.value
+-                file_rel_path = str(file_path.relative_to(file_path.parents[2]))
+-                link_pattern = "\\[([^\\]]+)\\]\\(([^)]+)\\)"
+-                matches = u.Quality.compile_pattern(link_pattern).findall(content)
+-                for text, url in matches:
+-                    link_type = self._classify_link(url)
+-                    all_links.append(
+-                        m.Quality.LinkRecord(
+-                            text=text,
+-                            url=url,
+-                            type=link_type,
+-                            file=file_rel_path,
+-                            line_number=self._find_line_number(
+-                                content,
+-                                f"[{text}]({url})",
+-                            ),
+-                        ),
+-                    )
+-                html_link_pattern = (
+-                    "<a[^>]+href=[\"\\']([^\"\\']+)[\"\\'][^>]*>([^<]+)</a>"
+-                )
+-                html_matches = u.Quality.compile_pattern(
+-                    html_link_pattern,
+-                    ignorecase=True,
+-                ).findall(content)
+-                for url, text in html_matches:
+-                    link_type = self._classify_link(url)
+-                    all_links.append(
+-                        m.Quality.LinkRecord(
+-                            text=text.strip(),
+-                            url=url,
+-                            type=link_type,
+-                            file=file_rel_path,
+-                            line_number=self._find_line_number(
+-                                content,
+-                                f'href="{url}"',
+-                            ),
+-                        ),
+-                    )
+-                image_pattern = "!\\[([^\\]]*)\\]\\(([^)]+)\\)"
+-                image_matches = u.Quality.compile_pattern(image_pattern).findall(
+-                    content,
+-                )
+-                for alt_text, src in image_matches:
+-                    all_links.append(
+-                        m.Quality.LinkRecord(
+-                            text=alt_text,
+-                            url=src,
+-                            type="image",
+-                            file=file_rel_path,
+-                            line_number=self._find_line_number(
+-                                content,
+-                                f"![{alt_text}]({src})",
+-                            ),
+-                        ),
+-                    )
+-            return all_links
+-
+-        @staticmethod
+-        def _classify_link(url: str) -> str:
+-            """Classify link type based on URL pattern.
+-
+-            Returns:
+-                The resulting ``str``.
+-
+-            """
+-            # NOTE (multi-agent, mro-f8vk / kimi): match-with-guards was
+-            # non-exhaustive by construction (reportMatchNotExhaustive); the
+-            # if-chain keeps identical first-match semantics and an explicit
+-            # default without a dummy `case _: pass`.
+-            if url.startswith(("http://", "https://")):
+-                return "external"
+-            if url.startswith("mailto:"):
+-                return "email"
+-            if url.startswith("#"):
+-                return "anchor"
+-            if url.endswith((".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")):
+-                return "image"
+-            if url.startswith(("./", "../")) or url.endswith((".md", ".mdx")):
+-                return "internal"
+-            return "reference"
+-
+-        @staticmethod
+-        def _find_line_number(content: str, search_text: str) -> int | None:
+-            """Find line number of specific text in content.
+-
+-            Returns:
+-                The resulting ``int | None``.
+-
+-            """
+-            lines = content.split("\n")
+-            for i, line in enumerate(lines, 1):
+-                if search_text in line:
+-                    return i
+-            return None
++            checker = FlextQualityLinkChecker()
++            shown = {
++                str(file_path): str(file_path.relative_to(file_path.parents[2]))
++                for file_path in doc_files
++            }
++            found = checker.find_all_links(doc_files)
++            self.results.errors.extend(checker.results.errors)
++            return [
++                link.model_copy(update={"file": shown[link.file]}) for link in found
++            ]
  
          def validate_external_links(
 -            self,
@@ -515,7 +825,22 @@ index c817889..4be03cf 100644
  
          def validate_internal_links(
              self,
-@@ -872,21 +704,6 @@ class FlextQualityDocumentationValidator:
+@@ -365,12 +100,10 @@ class FlextQualityDocumentationValidator:
+                 The resulting ``m.Quality.LinkValidatorResults``.
+ 
+             """
+-            internal_links = [
+-                link for link in links if link.type in {"internal", "reference"}
+-            ]
++            internal_links = [link for link in links if link.type == "internal"]
+             doc_file_names = {str(f.relative_to(f.parents[2])) for f in doc_files}
+             for link in internal_links:
+-                target = link.url.split("#", 1)[0]
++                target = unquote(link.url.split("#", 1)[0])
+                 if not target:
+                     continue
+                 target_exists = target in doc_file_names
+@@ -872,21 +605,6 @@ class FlextQualityDocumentationValidator:
              description="Validation report output directory",
              validate_default=True,
          )
@@ -537,7 +862,7 @@ index c817889..4be03cf 100644
  
          def _execute_checks(
              self,
-@@ -897,10 +714,7 @@ class FlextQualityDocumentationValidator:
+@@ -897,10 +615,7 @@ class FlextQualityDocumentationValidator:
          ) -> bool:
              run_any = False
              if self.external_links or self.all:
@@ -549,7 +874,7 @@ index c817889..4be03cf 100644
                  run_any = True
              if self.internal_links or self.all:
                  _ = link_validator.validate_internal_links(all_links, doc_files)
-@@ -932,11 +746,7 @@ class FlextQualityDocumentationValidator:
+@@ -932,11 +647,7 @@ class FlextQualityDocumentationValidator:
  
              """
              doc_files = FlextQualityDocumentationValidator.discover_validation_files()
@@ -563,7 +888,7 @@ index c817889..4be03cf 100644
              all_links = link_validator.find_all_links(doc_files)
              if not self._execute_checks(
 diff --git a/src/flext_quality/docs/tools/link_checker.py b/src/flext_quality/docs/tools/link_checker.py
-index c605e7c..8abc882 100644
+index c605e7c..5ad4c33 100644
 --- a/src/flext_quality/docs/tools/link_checker.py
 +++ b/src/flext_quality/docs/tools/link_checker.py
 @@ -1,6 +1,7 @@
@@ -575,7 +900,7 @@ index c605e7c..8abc882 100644
  
  Copyright (c) 2026 FLEXT Team. All rights reserved.
  SPDX-License-Identifier: MIT
-@@ -8,16 +9,19 @@ SPDX-License-Identifier: MIT
+@@ -8,18 +9,22 @@ SPDX-License-Identifier: MIT
  
  from __future__ import annotations
  
@@ -594,12 +919,16 @@ index c605e7c..8abc882 100644
 +    FlextApi,
 +    FlextApiConstants,
 +    FlextApiModels,
++    FlextApiProtocols,
 +    settings as api_settings,
 +)
  
- from flext_quality import c, m, p, t, u
+-from flext_quality import c, m, p, t, u
++from flext_quality import c, m, p, r, t, u
  from flext_quality.docs.core import FlextQualityConfigManager
-@@ -34,7 +38,6 @@ class FlextQualityLinkChecker:
+ 
+ 
+@@ -34,7 +39,6 @@ class FlextQualityLinkChecker:
          self.settings: p.Quality.LinkValidationConfig = (
              self.validation_config.link_validation
          )
@@ -607,7 +936,116 @@ index c605e7c..8abc882 100644
          self.results: m.Quality.LinkValidatorResults = m.Quality.LinkValidatorResults(
              timestamp=u.now().isoformat(),
              performance=m.Quality.LinkPerformanceMetrics(),
-@@ -113,228 +116,110 @@ class FlextQualityLinkChecker:
+@@ -54,287 +58,192 @@ class FlextQualityLinkChecker:
+ 
+         """
+         all_links: MutableSequence[p.Quality.LinkRecord] = []
+-
+         for file_path in file_paths:
+-            content = u.Cli.files_read_text(file_path).value
+-            md_links = u.Quality.compile_pattern(r"\[([^\]]+)\]\(([^)]+)\)").findall(
+-                content,
+-            )
+-            for text, url in md_links:
+-                link_type = self._classify_link(url)
+-                link_info = m.Quality.LinkRecord(
+-                    url=url,
+-                    text=text,
+-                    type=link_type,
+-                    file=str(file_path),
+-                    line_number=content.count("\n", 0, content.find(f"[{text}]({url})"))
+-                    + 1,
++            read = u.Cli.files_read_text(file_path)
++            if read.failure:
++                self.results.errors.append(
++                    m.Quality.LinkCheckResult(
++                        type="file_read_error", file=str(file_path), error=read.error
++                    )
+                 )
+-                all_links.append(link_info)
+-
+-            ref_links = u.Quality.compile_pattern(r"\[([^\]]+)\]\[([^\]]+)\]").findall(
+-                content,
++                continue
++            # Code shows a link and is none; its lines still count.
++            content = c.Quality.LINK_CODE_RE.sub(
++                lambda code: "\n" * code.group().count("\n"), read.value
+             )
+-            ref_defs = u.Quality.compile_pattern(r"\[([^\]]+)\]:\s*([^\s]+)").findall(
+-                content,
+-            )
+-
+-            ref_dict: Mapping[str, str] = dict(ref_defs)
+-            for text, ref in ref_links:
+-                if ref in ref_dict:
+-                    url = ref_dict[ref]
+-                    link_type = self._classify_link(url)
+-                    link_info = m.Quality.LinkRecord(
+-                        url=url,
+-                        text=text,
+-                        type=link_type,
+-                        file=str(file_path),
+-                        reference=ref,
+-                    )
+-                    all_links.append(link_info)
+-
++            definitions = {
++                found["label"].lower(): found["url"]
++                for found in c.Quality.LINK_DEFINITION_RE.finditer(content)
++            }
++            for pattern in (
++                c.Quality.LINK_INLINE_RE,
++                c.Quality.LINK_HTML_RE,
++                c.Quality.LINK_REFERENCE_RE,
++            ):
++                for found in pattern.finditer(content):
++                    parts = found.groupdict()
++                    label = parts.get("label")
++                    url = parts.get("quoted") or parts.get("url")
++                    if label is not None:
++                        url = definitions.get(label.lower())
++                    if url:
++                        all_links.append(
++                            m.Quality.LinkRecord(
++                                url=url,
++                                text=parts["text"].strip(),
++                                type=self._classify_link(
++                                    url, image=bool(parts.get("image"))
++                                ),
++                                file=str(file_path),
++                                line_number=content.count("\n", 0, found.start()) + 1,
++                                reference=label,
++                            )
++                        )
+         return all_links
+ 
+     @staticmethod
+-    def _classify_link(url: str) -> str:
+-        """Classify link type based on URL.
++    def _classify_link(url: str, *, image: bool = False) -> str:
++        """Name the kind of a link by its address.
++
++        Args:
++            url: Address of the link.
++            image: Whether the document shows it as a picture.
+ 
+         Returns:
+-            The resulting ``str``.
++            ``external``, ``contact``, ``anchor``, ``image`` or ``internal``.
+ 
+         """
+-        if url.startswith(("http://", "https://")):
++        scheme = url.partition(":")[0].lower() if ":" in url.partition("/")[0] else ""
++        if scheme in {"http", "https"}:
+             return "external"
++        if scheme:
++            return "contact"
+         if url.startswith("#"):
+             return "anchor"
+-        if url.startswith(("mailto:", "tel:")):
+-            return "contact"
+-        if url.endswith((".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")):
++        if image or url.endswith((".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")):
              return "image"
          return "internal"
  
@@ -693,7 +1131,7 @@ index c605e7c..8abc882 100644
 -            timeout=self.settings.timeout,
 -            headers={"User-Agent": self.settings.user_agent},
 -            allow_redirects=self.settings.follow_redirects,
--        )
+         )
 -        response_time = time.time() - start_time
 -        result = m.Quality.LinkCheckResult(
 -            url=url,
@@ -704,7 +1142,7 @@ index c605e7c..8abc882 100644
 -            final_url=response.url,
 -            content_type=response.headers.get("content-type", ""),
 -            context=context or {},
-         )
+-        )
 -        self.results.performance.slowest_response = max(
 -            self.results.performance.slowest_response,
 -            response_time,
@@ -717,15 +1155,19 @@ index c605e7c..8abc882 100644
 -        start_time: float,
 -    ) -> Sequence[p.Quality.LinkCheckResult]:
 -        """Record batch timing metrics and return the results unchanged.
-+    def _check_link(
-+        self, api: FlextApi, link: p.Quality.LinkRecord
-+    ) -> m.Quality.LinkCheckResult:
-+        """Check one link.
++    @staticmethod
++    def _ask(
++        api: FlextApi,
++        link: p.Quality.LinkRecord,
++        method: FlextApiConstants.Api.Method,
++    ) -> p.Result[FlextApiProtocols.Api.HttpWireResponse]:
++        """Send one question about a link.
  
--        Returns:
+         Returns:
 -            The resulting ``Sequence[p.Quality.LinkCheckResult]``.
--
--        """
++            The answer as received, or why the address cannot be asked.
+ 
+         """
 -        self.results.performance.total_time = time.time() - start_time
 -        valid_times: Sequence[float] = [
 -            r.response_time for r in results if r.response_time is not None and r.valid
@@ -733,7 +1175,11 @@ index c605e7c..8abc882 100644
 -        if valid_times:
 -            self.results.performance.average_response_time = sum(valid_times) / len(
 -                valid_times,
--            )
++        return (
++            r[FlextApiProtocols.Api.HttpRequest]
++            .from_validation(
++                {"method": method, "url": link.url}, FlextApiModels.Api.HttpRequest
+             )
 -        return results
 -
 -    async def check_links_batch_async(
@@ -741,11 +1187,49 @@ index c605e7c..8abc882 100644
 -        links: Sequence[p.Quality.LinkRecord],
 -    ) -> Sequence[p.Quality.LinkCheckResult]:
 -        """Check multiple links asynchronously.
+-
+-        Args:
+-            links: Link records checked concurrently.
+-
+-        Returns:
+-            The resulting ``Sequence[p.Quality.LinkCheckResult]``.
+-
+-        """
+-        start_time = time.time()
+-
+-        semaphore = asyncio.Semaphore(
+-            self.validation_config.validation.max_concurrent_requests,
++            .flat_map(api.client.request_wire)
+         )
+ 
+-        async def check_with_semaphore(
+-            link_info: p.Quality.LinkRecord,
+-        ) -> p.Quality.LinkCheckResult:
+-            async with semaphore:
+-                url = link_info.url
+-                context = link_info.context
+-                return await self.check_link_async(url, context)
++    def _check_link(
++        self, api: FlextApi, link: p.Quality.LinkRecord
++    ) -> m.Quality.LinkCheckResult:
++        """Check one link.
+ 
+-        tasks = [check_with_semaphore(link) for link in links]
+-
+-        results = await asyncio.gather(*tasks)
+-
+-        return self._record_batch_performance(results, start_time)
+-
+-    def check_links_batch_sync(
+-        self,
+-        links: Sequence[p.Quality.LinkRecord],
+-    ) -> Sequence[p.Quality.LinkCheckResult]:
+-        """Check multiple links synchronously with thread pool.
 +        ``HEAD`` asks without the body. Some servers do not implement it, so their
 +        refusal says nothing of the page, and ``GET`` asks what a reader asks.
  
          Args:
--            links: Link records checked concurrently.
+-            links: Link records checked by the worker pool.
 +            api: Client shared by the run.
 +            link: Link record to check.
  
@@ -756,20 +1240,25 @@ index c605e7c..8abc882 100644
          """
 -        start_time = time.time()
 -
--        semaphore = asyncio.Semaphore(
--            self.validation_config.validation.max_concurrent_requests,
+-        def check_single(link_info: p.Quality.LinkRecord) -> p.Quality.LinkCheckResult:
+-            url = link_info.url
+-            ctx = link_info.context
+-            return self.check_link_sync(url, ctx)
+-
+-        with ThreadPoolExecutor(
+-            max_workers=self.validation_config.validation.max_concurrent_requests,
+-        ) as executor:
+-            results = list(executor.map(check_single, links))
+-
+-        return self._record_batch_performance(results, start_time)
 +        started = time.monotonic()
 +        methods = FlextApiConstants.Api.Method
-+        answer = api.client.request_wire(
-+            FlextApiModels.Api.HttpRequest(method=methods.HEAD, url=link.url)
-+        )
++        answer = self._ask(api, link, methods.HEAD)
 +        if (
 +            answer.success
 +            and answer.value.status_code in c.Quality.LINK_CHECKER_HEAD_REFUSALS
 +        ):
-+            answer = api.client.request_wire(
-+                FlextApiModels.Api.HttpRequest(method=methods.GET, url=link.url)
-+            )
++            answer = self._ask(api, link, methods.GET)
 +        checked = m.Quality.LinkCheckResult(
 +            url=link.url,
 +            file=link.file,
@@ -789,49 +1278,8 @@ index c605e7c..8abc882 100644
 +                "content_type": response.headers.get("content-type", ""),
 +                "error": None if valid else f"HTTP {response.status_code}",
 +            }
-         )
++        )
  
--        async def check_with_semaphore(
--            link_info: p.Quality.LinkRecord,
--        ) -> p.Quality.LinkCheckResult:
--            async with semaphore:
--                url = link_info.url
--                context = link_info.context
--                return await self.check_link_async(url, context)
--
--        tasks = [check_with_semaphore(link) for link in links]
--
--        results = await asyncio.gather(*tasks)
--
--        return self._record_batch_performance(results, start_time)
--
--    def check_links_batch_sync(
--        self,
--        links: Sequence[p.Quality.LinkRecord],
--    ) -> Sequence[p.Quality.LinkCheckResult]:
--        """Check multiple links synchronously with thread pool.
--
--        Args:
--            links: Link records checked by the worker pool.
--
--        Returns:
--            The resulting ``Sequence[p.Quality.LinkCheckResult]``.
--
--        """
--        start_time = time.time()
--
--        def check_single(link_info: p.Quality.LinkRecord) -> p.Quality.LinkCheckResult:
--            url = link_info.url
--            ctx = link_info.context
--            return self.check_link_sync(url, ctx)
--
--        with ThreadPoolExecutor(
--            max_workers=self.validation_config.validation.max_concurrent_requests,
--        ) as executor:
--            results = list(executor.map(check_single, links))
--
--        return self._record_batch_performance(results, start_time)
--
 -    async def validate_links(
 -        self,
 -        links: Sequence[p.Quality.LinkRecord],
@@ -915,7 +1363,61 @@ index c605e7c..8abc882 100644
      def validate_github_links(
          self,
          links: Sequence[t.JsonMapping],
-@@ -483,25 +368,7 @@ Broken Links:
+@@ -421,40 +330,40 @@ class FlextQualityLinkChecker:
+             The resulting ``str``.
+ 
+         """
+-        r = self.results
++        results = self.results
+ 
+         report = f"""
+ Link Validation Summary Report
+ ==============================
+ 
+-Total Links Checked: {r.links_checked}
+-Valid Links: {r.valid_links}
+-Broken Links: {r.broken_links}
+-Warnings: {r.warnings}
++Total Links Checked: {results.links_checked}
++Valid Links: {results.valid_links}
++Broken Links: {results.broken_links}
++Warnings: {results.warnings}
+ 
+ Performance Metrics:
+-- Total Time: {r.performance.total_time:.2f}s
+-- Average Response Time: {r.performance.average_response_time:.2f}s
+-- Slowest Response: {r.performance.slowest_response:.2f}s
++- Total Time: {results.performance.total_time:.2f}s
++- Average Response Time: {results.performance.average_response_time:.2f}s
++- Slowest Response: {results.performance.slowest_response:.2f}s
+ 
+ Broken Links:
+ """
+ 
+-        for error in r.errors[: c.Quality.THRESHOLD_MAX_BROKEN_LINKS_TO_SHOW]:
++        for error in results.errors[: c.Quality.THRESHOLD_MAX_BROKEN_LINKS_TO_SHOW]:
+             url = error.url
+             status = error.status_code or "N/A"
+             error_msg = error.error or "Unknown error"
+             report += f"- {url} (Status: {status}, Error: {error_msg})\n"
+ 
+-        if len(r.errors) > c.Quality.THRESHOLD_MAX_BROKEN_LINKS_TO_SHOW:
++        if len(results.errors) > c.Quality.THRESHOLD_MAX_BROKEN_LINKS_TO_SHOW:
+             remaining_links = (
+-                len(r.errors) - c.Quality.THRESHOLD_MAX_BROKEN_LINKS_TO_SHOW
++                len(results.errors) - c.Quality.THRESHOLD_MAX_BROKEN_LINKS_TO_SHOW
+             )
+             report += f"... and {remaining_links} more broken links\n"
+ 
+-        if r.warnings_list:
++        if results.warnings_list:
+             report += "\nWarnings:\n"
+-            for warning in r.warnings_list[:5]:
++            for warning in results.warnings_list[:5]:
+                 report += f"- {warning.url}: {warning.warning}\n"
+ 
+         return report
+@@ -483,25 +392,7 @@ Broken Links:
          return filepath
  
      @staticmethod
@@ -942,7 +1444,7 @@ index c605e7c..8abc882 100644
          """Run the example validation without leaking module-level test data."""
          test_links: Sequence[p.Quality.LinkRecord] = [
              m.Quality.LinkRecord(
-@@ -527,7 +394,7 @@ Broken Links:
+@@ -527,7 +418,7 @@ Broken Links:
              ),
          ]
          checker = FlextQualityLinkChecker()
@@ -951,7 +1453,7 @@ index c605e7c..8abc882 100644
          checker.save_report()
  
      @staticmethod
-@@ -538,7 +405,7 @@ Broken Links:
+@@ -538,7 +429,7 @@ Broken Links:
              The resulting ``int``.
  
          """
@@ -962,10 +1464,10 @@ index c605e7c..8abc882 100644
  
 diff --git a/tests/unit/test_docs_link_checker.py b/tests/unit/test_docs_link_checker.py
 new file mode 100644
-index 0000000..536249d
+index 0000000..bd47d44
 --- /dev/null
 +++ b/tests/unit/test_docs_link_checker.py
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,246 @@
 +"""Contract of the one outbound link checker, read on real loopback servers.
 +
 +Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -1090,6 +1592,94 @@ index 0000000..536249d
 +        tm.that((results.links_checked, results.valid_links), eq=(2, 1))
 +        tm.that([item.url for item in results.errors], eq=["http://127.0.0.1:1/x"])
 +        tm.that(results.errors[0].status_code, none=True)
++
++    def test_a_link_that_cannot_be_asked_is_its_own_outcome(self) -> None:
++        """An address that the client refuses leaves the others checked."""
++        with self._site([]) as base_url:
++            results = FlextQualityLinkChecker().validate_links([
++                self._link(f"{base_url}/{'x' * 2100}"),
++                self._link(f"{base_url}/page"),
++            ])
++        tm.that((results.valid_links, results.broken_links), eq=(1, 1))
++        tm.that(tm.not_none(results.errors[0].error), empty=False)
++
++    def test_the_configuration_decides_for_every_caller(self, tmp_path: Path) -> None:
++        """Statuses and redirects come from the directory given to the tool."""
++        rules = tmp_path / "config"
++        rules.mkdir()
++        (rules / "validation_config.yaml").write_text(
++            "link_validation:\n"
++            "  follow_redirects: false\n"
++            "  acceptable_status_codes: [404]\n",
++            encoding="utf-8",
++        )
++        page = tmp_path / "guide.md"
++        checker = FlextQualityLinkChecker(rules)
++        with self._site([]) as base_url:
++            page.write_text(
++                f"[a]({base_url}/gone) [b]({base_url}/moved)\n", encoding="utf-8"
++            )
++            links = checker.find_all_links([page])
++            _ = checker.validate_links(links)
++            again = checker.validate_links(links)
++            auditor = FlextQualityDocumentationAuditor(rules)
++            auditor.project_root = tmp_path
++            auditor.check_links_and_references([page])
++        tm.that((again.links_checked, again.valid_links), eq=(4, 2))
++        tm.that([item.status_code for item in again.errors], eq=[301, 301])
++        tm.that([issue["status_code"] for issue in auditor.results.issues], eq=[301])
++
++    @staticmethod
++    def test_a_document_is_read_as_markdown(tmp_path: Path) -> None:
++        """Titles, badges, references and HTML are links; code is not."""
++        page = tmp_path / "guide.md"
++        page.write_text(
++            '[a](a.md "Title") [b](<b c.md>) [w](https://x.test/A_(b))\n'
++            "[![badge](b.svg)](https://x.test/ci) `[no](code.md)`\n"
++            "```text\n[no](fence.md)\n```\n"
++            "[See][Ref] <a class='x' href='h.md'>html</a>\n\n"
++            "[ref]: r.md\n"
++            "[mail](mailto:a@x.test) [up](HTTPS://X.test) [here](#a)\n",
++            encoding="utf-8",
++        )
++        found = FlextQualityLinkChecker().find_all_links([page])
++        tm.that(
++            sorted((link.line_number, link.type, link.url) for link in found),
++            eq=[
++                (1, "external", "https://x.test/A_(b)"),
++                (1, "internal", "a.md"),
++                (1, "internal", "b c.md"),
++                (2, "external", "https://x.test/ci"),
++                (2, "image", "b.svg"),
++                (6, "internal", "h.md"),
++                (6, "internal", "r.md"),
++                (9, "anchor", "#a"),
++                (9, "contact", "mailto:a@x.test"),
++                (9, "external", "HTTPS://X.test"),
++            ],
++        )
++
++    @staticmethod
++    def test_a_file_that_cannot_be_read_is_reported(tmp_path: Path) -> None:
++        """The auditor names it and goes on."""
++        docs = tmp_path / "docs"
++        docs.mkdir()
++        lost, page = docs / "lost.md", docs / "guide.md"
++        page.write_text("[x](a%20b.md) [root](/docs/guide.md) [no](no.md)\n", "utf-8")
++        (docs / "a b.md").write_text("# A\n", "utf-8")
++        auditor = FlextQualityDocumentationAuditor()
++        auditor.project_root = tmp_path
++        auditor.check_links_and_references([lost, page])
++        tm.that(
++            [
++                (issue["type"], issue["file"], issue.get("target"))
++                for issue in auditor.results.issues
++            ],
++            eq=[
++                ("link_extraction_error", "docs/lost.md", None),
++                ("broken_internal_link", "docs/guide.md", "no.md"),
++            ],
++        )
 +
 +    def test_the_validator_and_the_auditor_ask_the_checker(
 +        self, tmp_path: Path
