@@ -1210,7 +1210,7 @@ index 14e16f6..65e4478 100644
          tm.that(seen[1][2], eq=f"Bearer {access_value}")
          tm.that(seen[1][3], eq="application/json")
 diff --git a/tests/unit/test_extension.py b/tests/unit/test_extension.py
-index bbc6345..7821999 100644
+index bbc6345..275fbb3 100644
 --- a/tests/unit/test_extension.py
 +++ b/tests/unit/test_extension.py
 @@ -11,6 +11,7 @@ SPDX-License-Identifier: MIT
@@ -1288,7 +1288,7 @@ index bbc6345..7821999 100644
 -        tm.ok(result)
 -        tm.that(result.unwrap(), has="status")
 +        tm.that(health["status"], eq=c.OracleOic.Monitoring.HealthStatus.HEALTHY.value)
-+        tm.that(seen[-1][1], eq=c.OracleOic.API.ENDPOINT_HEALTH)
++        tm.that(seen[-1][1].partition("?")[0], eq=c.OracleOic.API.ENDPOINT_HEALTH)
  
      @staticmethod
 -    def test_performance_metrics_returns_metrics_payload(

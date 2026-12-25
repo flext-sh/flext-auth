@@ -273,10 +273,10 @@ index 9b788a2..b290acb 100644
  
  __all__: list[str] = ["FlextAuthOAuth2Tokens"]
 diff --git a/tests/unit/test_client_credentials.py b/tests/unit/test_client_credentials.py
-index 1ebce70..e390ebd 100644
+index 7e73e5e..f1f317e 100644
 --- a/tests/unit/test_client_credentials.py
 +++ b/tests/unit/test_client_credentials.py
-@@ -9,13 +9,17 @@ SPDX-License-Identifier: MIT
+@@ -9,12 +9,26 @@ SPDX-License-Identifier: MIT
  
  from __future__ import annotations
  
@@ -287,15 +287,24 @@ index 1ebce70..e390ebd 100644
 +from typing import override
  from urllib.parse import parse_qs
  
- import flext_infra
+ from flext_infra import FlextInfraTestRunner
  
- import tests
--from tests import c, m, p, r, t, tm
-+from tests import c, m, p, r, t, tm, u
+-from tests import FlextAuthClientCredentials, FlextAuthOAuth2Provider, c, m, p, r, t, tm
++from tests import (
++    FlextAuthClientCredentials,
++    FlextAuthOAuth2Provider,
++    c,
++    m,
++    p,
++    r,
++    t,
++    tm,
++    u,
++)
  
  
  class TestsFlextAuthClientCredentials:
-@@ -164,5 +168,128 @@ class TestsFlextAuthClientCredentials:
+@@ -161,5 +175,128 @@ class TestsFlextAuthClientCredentials:
          tm.fail(provider.refresh("opaque"), has="does not refresh")
          tm.that(provider.supports(), lacks="refresh")
  
@@ -327,7 +336,7 @@ index 1ebce70..e390ebd 100644
 +    def test_a_refused_configuration_never_quotes_the_secret() -> None:
 +        """The validation error of a wrong registration hides its input."""
 +        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError) as error:
-+            tests.FlextAuthClientCredentials.model_validate({
++            FlextAuthClientCredentials.model_validate({
 +                "token_endpoint": "https://issuer.example/token",
 +                "client_secret": "PRIVATE",
 +                "parameters": {"client_assertion": "SIGNED"},
@@ -366,7 +375,7 @@ index 1ebce70..e390ebd 100644
 +        if stated:
 +            claims["exp"] = int(now.timestamp()) + 60
 +        peer = self.Issuer(json.dumps(claims).encode())
-+        provider = tests.FlextAuthOAuth2Provider(
++        provider = FlextAuthOAuth2Provider(
 +            {
 +                "client_id": "urn:app:client",
 +                "client_secret": "s&cret%=+",
@@ -397,7 +406,7 @@ index 1ebce70..e390ebd 100644
 +    ) -> None:
 +        """An unreadable ``exp`` is a failure, never one hour and never an exception."""
 +        answer = json.dumps({"active": True, "sub": "alice", "exp": expiry})
-+        provider = tests.FlextAuthOAuth2Provider(
++        provider = FlextAuthOAuth2Provider(
 +            {
 +                "client_id": "client",
 +                "client_secret": "secret",
@@ -410,7 +419,7 @@ index 1ebce70..e390ebd 100644
 +
 +    def test_a_broken_introspection_answer_is_not_quoted(self) -> None:
 +        """The failure does not describe the identity it could not read."""
-+        provider = tests.FlextAuthOAuth2Provider(
++        provider = FlextAuthOAuth2Provider(
 +            {
 +                "client_id": "client",
 +                "client_secret": "secret",
