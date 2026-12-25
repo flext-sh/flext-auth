@@ -18,6 +18,19 @@ from flext_auth.providers import FlextAuthJwtTokenValidator, FlextAuthProvider
 class FlextAuthJwtProvider(FlextAuthProvider, p.Auth.FlextAuthBaseProvider):
     """JWT-based authentication provider."""
 
+    def __init__(self, settings: t.ConfigurationMapping | None = None) -> None:
+        """Hold the configuration only with a key that the settings would accept.
+
+        Args:
+            settings: Provider configuration mapping with scalar values.
+
+        """
+        if settings and "secret_key" in settings:
+            _ = FlextAuthSettings.AuthSettings.model_validate({
+                "secret_key": settings["secret_key"]
+            })
+        super().__init__(settings)
+
     @staticmethod
     def with_configuration(
         configuration: t.ConfigurationMapping,
@@ -32,19 +45,13 @@ class FlextAuthJwtProvider(FlextAuthProvider, p.Auth.FlextAuthBaseProvider):
             when it brings no key that the settings would accept.
 
         """
+        if not configuration.get("secret_key"):
+            return r[p.Auth.FlextAuthBaseProvider].fail("JWT secret_key not configured")
         try:
-            secret_key = FlextAuthSettings.AuthSettings.model_validate({
-                "secret_key": configuration.get("secret_key", "")
-            }).secret_key
+            provider = FlextAuthJwtProvider(settings=configuration)
         except c.ValidationError as exc:
             return r[p.Auth.FlextAuthBaseProvider].fail_op("JWT configuration", exc)
-        if not secret_key:
-            return r[p.Auth.FlextAuthBaseProvider].fail("JWT secret_key not configured")
-        return r[p.Auth.FlextAuthBaseProvider].ok(
-            FlextAuthJwtProvider(
-                settings={**configuration, "secret_key": secret_key.get_secret_value()}
-            ),
-        )
+        return r[p.Auth.FlextAuthBaseProvider].ok(provider)
 
     @property
     def rfc_version(self) -> str:

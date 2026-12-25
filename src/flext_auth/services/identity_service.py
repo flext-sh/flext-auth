@@ -208,6 +208,11 @@ class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
             user_roles: Sequence[str] = []
         else:
             user_roles = roles
+        min_length = c.Auth.CREDENTIAL_MIN_LENGTH
+        if len(credential) < min_length:
+            return r[p.Auth.Identity].fail(
+                f"Credential must be at least {min_length} characters long",
+            )
         normalized_contact = contact.lower()
         try:
             request = m.Auth.AuthIdentityRequest(
@@ -218,11 +223,6 @@ class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
             )
         except c.EXC_BROAD_IO_TYPE as exc:
             return r[p.Auth.Identity].fail_op("Identity creation", exc)
-        min_length = c.Auth.CREDENTIAL_MIN_LENGTH
-        if len(credential) < min_length:
-            return r[p.Auth.Identity].fail(
-                f"Credential must be at least {min_length} characters long",
-            )
         return self._hash_credential(credential).flat_map(
             lambda credential_hash: self.identity_manager.create_user(
                 username=request.name,

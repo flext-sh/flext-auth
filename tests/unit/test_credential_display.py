@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from flext_infra import FlextInfraTestRunner
 
-from tests import FlextAuth, FlextAuthSettings, c, m, t, tm, u
+from tests import FlextAuth, FlextAuthJwtProvider, FlextAuthSettings, c, m, t, tm, u
 
 
 class TestsFlextAuthCredentialDisplay:
@@ -136,6 +136,23 @@ class TestsFlextAuthCredentialDisplay:
         })
         with FlextInfraTestRunner.nodes.raises(c.ValidationError):
             m.Auth.ProviderConfig.model_validate_json(configuration.model_dump_json())
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize("key", ["**********", "short"])
+    def test_a_jwt_provider_is_never_built_with_a_refused_key(key: str) -> None:
+        """The constructor applies the rule of the settings too."""
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
+            FlextAuthJwtProvider({"secret_key": key})
+
+    @staticmethod
+    def test_a_short_password_is_refused_without_its_length() -> None:
+        """The refusal names the rule and nothing about the submitted password."""
+        refused = FlextAuth().register_user("user", "u@example.com", "abc")
+        minimum = c.Auth.CREDENTIAL_MIN_LENGTH
+        tm.fail(refused)
+        tm.that(
+            refused.error, eq=f"Credential must be at least {minimum} characters long"
+        )
 
     @staticmethod
     def test_an_empty_secret_leaves_jwt_out() -> None:
