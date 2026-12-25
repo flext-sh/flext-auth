@@ -1,0 +1,3004 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 3dd118b..dffe9ac 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -9,8 +9,8 @@ Law: `~/.agents/rules/law.md`. Workspace contract: the branch-matched
+ 
+ ## Overview
+ 
+-Oracle Integration Cloud (OIC) extension library — integration CRUD, orchestration,
+-monitoring. Base for `flext-tap-oracle-oic` and `flext-target-oracle-oic`.
++Oracle Integration Cloud (OIC) extension library — reads, activation and scheduled runs
++of integrations. Base for `flext-tap-oracle-oic` and `flext-target-oracle-oic`.
+ 
+ ## Structure
+ 
+@@ -19,8 +19,7 @@ src/flext_oracle_oic/
+ ├── api.py                # FlextOracleOicApi facade (async context manager)
+ ├── ext_client.py         # FlextOracleOicClient
+ ├── service.py main.py __main__.py
+-├── services/             # integration CRUD, lifecycle, orchestration,
+-│                         # monitoring, authentication mixins
++├── services/             # integration CRUD and lifecycle mixins
+ ├── constants.py typings.py protocols.py models.py utilities.py   # AUTO-GENERATED facets
+ └── _utilities/
+ ```
+@@ -29,7 +28,7 @@ src/flext_oracle_oic/
+ 
+ | Symbol                          | Kind  | Location                       | Role                                                                |
+ | ------------------------------- | ----- | ------------------------------ | ------------------------------------------------------------------- |
+-| `FlextOracleOicApi`             | class | `api.py`                       | facade: integration CRUD, orchestration, health/metrics, auth/token |
++| `FlextOracleOicApi`             | class | `api.py`                       | facade: integration reads, activation, scheduled runs               |
+ | `FlextOracleOicClient`          | class | `ext_client.py`                | OIC REST client                                                     |
+ | `FlextOracleOicService`         | class | `service.py`                   | service layer                                                       |
+ | `FlextOracleOicIntegrationCrud` | class | `services/integration_crud.py` | CRUD mixin                                                          |
+@@ -43,8 +42,8 @@ src/flext_oracle_oic/
+ 
+ ## Anti-Patterns / Gotchas
+ 
+-- Authentication lifecycle is separate from the service mixins — go through the facade's
+-  auth/token operations.
++- The credential port of `flext-auth` obtains and renews the token; no operation does.
++- An operation exists only with an endpoint in the REST reference of Oracle.
+ 
+ ## Commands
+ 
+diff --git a/config/oracle_oic.yaml b/config/oracle_oic.yaml
+index f466db1..88b4501 100644
+--- a/config/oracle_oic.yaml
++++ b/config/oracle_oic.yaml
+@@ -3,7 +3,6 @@ OracleOic:
+     base_url: "https://localhost.integration.ocp.oraclecloud.com"
+     api_version: "v1"
+     request_timeout: 30
+-    max_retries: 3
+     page_size: 100
+     verify_ssl: true
+     http_error_status_threshold: 400
+@@ -16,11 +15,3 @@ OracleOic:
+       pattern: "^[a-zA-Z0-9_\\-\\s]+$"
+     version:
+       pattern: "^\\d{2}\\.\\d{2}\\.\\d{4}$"
+-    performance:
+-      response_time_ms: 5000.0
+-      success_rate: 0.95
+-      error_rate: 0.05
+-  monitoring:
+-    component_database: "database"
+-    component_messaging: "messaging"
+-    component_integration_engine: "integration_engine"
+diff --git a/docs/api-reference.md b/docs/api-reference.md
+index cc73fcc..76b8a8c 100644
+--- a/docs/api-reference.md
++++ b/docs/api-reference.md
+@@ -129,6 +129,25 @@ if features_context["verify_ssl"] != settings.OracleOic.verify_ssl:
+ **Usage Note**: Current service implementations provide basic structure. Full Oracle OIC
+ integration capabilities are in development.
+ 
++### Operations and Their Published Endpoints
++
++Each operation follows the [REST reference of Oracle Integration 3](https://docs.oracle.com/en/cloud/paas/application-integration/rest-api/rest-endpoints.html).
++An operation without a published endpoint does not exist here. No real instance was
++called.
++
++| Operation                                        | Request                                                                                                                                                                                                                |
++| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
++| `list_integrations`, `test_connection`           | `GET /integrations`, with `limit` and `offset`                                                                                                                                                                         |
++| `fetch_integration`                              | `GET /integrations/{id}`                                                                                                                                                                                               |
++| `activate_integration`, `deactivate_integration` | [`POST /integrations/{id}`](https://docs.oracle.com/en/cloud/paas/application-integration/rest-api/op-ic-api-integration-v1-integrations-id-post.html) with `X-HTTP-Method-Override: PATCH` and the status in the body |
++| `execute_scheduled_orchestration`                | [`POST /integrations/{id}/schedule/jobs`](https://docs.oracle.com/en/cloud/paas/application-integration/rest-api/op-ic-api-integration-v1-integrations-id-schedule-jobs-post.html) with `"action": "NOW"`              |
++| `delete_integration`                             | `DELETE /integrations/{id}`                                                                                                                                                                                            |
++| `list_connections`                               | `GET /connections`                                                                                                                                                                                                     |
++
++The identifier is `CODE|01.00.0000`; the client encodes it. The published filter takes
++one status, so `fetch_integrations` of the client accepts one. An integration is created
++in the designer or imported as an archive, never from a JSON document.
++
+ ### Client Components (FLEXT Compliance Issues)
+ 
+ ```python
+@@ -205,7 +224,7 @@ reachable instance.
+ 
+ **Oracle OIC Integration Gaps:**
+ 
+-- OAuth, integration CRUD, orchestration, and health-check paths are implemented.
++- OAuth and the operations of the table above are implemented.
+ - Their existence does not prove successful operations against a configured Oracle
+   instance. Validate credentials, response contracts, and lifecycle behavior through
+   the public consumer before claiming network readiness.
+@@ -227,7 +246,7 @@ reachable instance.
+ 
+ 1. Complete OAuth2/IDCS authentication with Oracle Cloud Identity
+ 1. Validate existing Oracle OIC REST operations against the configured service.
+-1. Verify orchestration and monitoring results through their public contracts.
++1. Verify activation and scheduled runs through their public contracts.
+ 1. Verify that failed operations preserve their original cause and outcome without
+    retry, fallback, or circuit-breaker paths that normalize failure.
+ 
+@@ -235,7 +254,7 @@ reachable instance.
+ 
+ 1. Comprehensive testing with real Oracle OIC instances
+ 1. Contract testing for API compliance
+-1. Performance optimization and monitoring
++1. Performance optimization
+ 1. Complete documentation and examples
+ 
+ ## API Compatibility
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 76fa67a..122f560 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -86,7 +86,8 @@ The library follows these core principles from the FLEXT ecosystem:
+ 
+ **Oracle OIC Integration**
+ 
+-- OAuth, integration CRUD, orchestration, and health-check code paths exist.
++- OAuth and the operations with a
++  [published endpoint](api-reference.md#operations-and-their-published-endpoints) exist.
+ - Successful configured Oracle execution is a separate validation requirement.
+ - Credential provisioning, response contracts, and service lifecycle behavior remain
+   explicit runtime boundaries, not guarantees from model construction.
+@@ -148,8 +149,8 @@ business-rule consumer. These offline examples validate `settings`, not that cut
+ 
+ ```text
+ FlextOracleOicApi -> FlextOracleOicService
+-FlextOracleOicService composes authentication, monitoring, orchestration,
+-integration lifecycle, integration CRUD, and service-base mixins.
++FlextOracleOicService composes the integration lifecycle, integration CRUD, and
++service-base mixins.
+ The public s alias names FlextOracleOicService, not a settings class.
+ ```
+ 
+@@ -267,7 +268,7 @@ remaining composition and runtime findings.
+ 
+ **Integration Patterns**
+ 
+-- The orchestration service exposes app-driven, scheduled, and file-transfer operations.
++- The lifecycle service activates, deactivates, and runs a scheduled integration now.
+ - Validate their public result and Oracle execution contracts independently; an available
+   method is not proof of a successful deployed integration.
+ 
+@@ -275,8 +276,8 @@ remaining composition and runtime findings.
+ 
+ - Failure handling must preserve the first exception, traceback, causal chain, and
+   subprocess outcome; the absence of retry or circuit-breaker paths is not a defect.
+-- Monitoring and health-check methods exist; successful configured behavior still
+-  requires public runtime evidence.
++- The service publishes no health endpoint. `test_connection` reads one integration
++  page.
+ 
+ ## Testing Architecture
+ 
+@@ -344,15 +345,12 @@ tests/
+ 
+ 2. **Integration Patterns**
+ 
+-    - App-driven orchestration
+-    - Scheduled orchestration
+-    - File transfer patterns
++    - Scheduled integrations
+ 
+-3. **Failure and Monitoring Contracts**
++3. **Failure Contracts**
+ 
+     - Preserve the first failure and its original causal diagnostics
+     - Do not add retry, fallback, or circuit-breaker paths to continue after a failure
+-    - Validate the implemented monitoring and health-check operations
+ 
+ ### Phase 3: Production Readiness (Month 4+)
+ 
+diff --git a/docs/configuration.md b/docs/configuration.md
+index c1de99e..6f57b7d 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -98,12 +98,12 @@ if runtime_settings.OracleOic != settings.OracleOic:
+ 
+ **Deployment Settings Namespace:**
+ 
+-- `OracleOic`: Typed namespace for connection, authentication, and feature inputs.
++- `OracleOic`: Typed namespace for connection and authentication inputs.
+ - Domain models validate the fields selected from this namespace.
+ - Flat connection/auth keywords are not the settings contract and may be ignored.
+ 
+ Business rules have a separate public `config.OracleOic` boundary. The root
+-`config/oracle_oic.yaml` declares API, integration, validation, and monitoring rules;
++`config/oracle_oic.yaml` declares API, integration, and validation rules;
+ `src/flext_oracle_oic/config/oracle-oic.yaml` currently contains identity metadata.
+ The config owner must reconcile the loader and packaging route and validate the
+ business-YAML consumer. Do not substitute settings defaults or the identity file for
+diff --git a/docs/getting-started.md b/docs/getting-started.md
+index 01d7b82..6617e2e 100644
+--- a/docs/getting-started.md
++++ b/docs/getting-started.md
+@@ -151,8 +151,8 @@ make tests TESTS=docs/configuration.md
+ ### Planned Features 🚧
+ 
+ - **OAuth2/IDCS Authentication**: Full Oracle cloud authentication
+-- **Integration Patterns**: Validate existing app-driven and scheduled orchestration
+-- **Operational Validation**: Verify the existing monitoring and health-check paths.
++- **Integration Patterns**: Validate activation and scheduled runs
++- **Operational Validation**: Verify the operations against a configured instance.
+   Preserve the original failure and nonzero outcome; retries, fallback, and circuit
+   breakers must not turn a failed operation into apparent success.
+ 
+diff --git a/src/flext_oracle_oic/_constants/values.py b/src/flext_oracle_oic/_constants/values.py
+index 7d518e7..ef1641d 100644
+--- a/src/flext_oracle_oic/_constants/values.py
++++ b/src/flext_oracle_oic/_constants/values.py
+@@ -7,9 +7,7 @@ SPDX-License-Identifier: MIT
+ from __future__ import annotations
+ 
+ import re
+-from collections.abc import Mapping
+ from enum import StrEnum, unique
+-from types import MappingProxyType
+ from typing import ClassVar
+ 
+ from flext_core import t
+@@ -52,21 +50,16 @@ class FlextOracleOicConstantsValues:
+ 
+         @unique
+         class Status(StrEnum):
+-            """Integration status values."""
++            """Integration status values that Oracle publishes."""
+ 
+             ACTIVATED = "ACTIVATED"
+-            DEACTIVATED = "DEACTIVATED"
+-            DRAFT = "DRAFT"
+-            RUNNING = "RUNNING"
+-            STOPPED = "STOPPED"
+-            ERROR = "ERROR"
++            CONFIGURED = "CONFIGURED"
++            INPROGRESS = "INPROGRESS"
++            FAILEDACTIVATION = "FAILEDACTIVATION"
+ 
+     class Connection:
+         """Oracle OIC Connection scalar constants."""
+ 
+-        DEFAULT_TIMEOUT_SECONDS: ClassVar[int] = 30
+-        DEFAULT_MAX_RETRIES: ClassVar[int] = 3
+-
+         @unique
+         class Status(StrEnum):
+             """Connection status values."""
+@@ -76,30 +69,6 @@ class FlextOracleOicConstantsValues:
+             ERROR = "ERROR"
+             UNKNOWN = "unknown"
+ 
+-    class Monitoring:
+-        """Oracle OIC Monitoring scalar constants."""
+-
+-        COMPONENT_DATABASE: ClassVar[str] = "database"
+-        COMPONENT_MESSAGING: ClassVar[str] = "messaging"
+-        COMPONENT_INTEGRATION_ENGINE: ClassVar[str] = "integration_engine"
+-
+-        @unique
+-        class HealthStatus(StrEnum):
+-            """Health status values."""
+-
+-            HEALTHY = "healthy"
+-            UNHEALTHY = "unhealthy"
+-            ERROR = "error"
+-            UNKNOWN = "unknown"
+-
+-        @unique
+-        class ComponentStatus(StrEnum):
+-            """Component status values."""
+-
+-            HEALTHY = "healthy"
+-            UNHEALTHY = "unhealthy"
+-            UNKNOWN = "unknown"
+-
+     class API:
+         """Oracle OIC API scalar constants."""
+ 
+@@ -107,8 +76,7 @@ class FlextOracleOicConstantsValues:
+         HEADER_CONTENT_TYPE: ClassVar[str] = "Content-Type"
+         HEADER_AUTHORIZATION: ClassVar[str] = "Authorization"
+         HEADER_ACCEPT: ClassVar[str] = "Accept"
+-        ENDPOINT_HEALTH: ClassVar[str] = "/ic/api/integration/v1/health"
+-        HTTP_STATUS_OK: ClassVar[int] = 200
++        HEADER_METHOD_OVERRIDE: ClassVar[str] = "X-HTTP-Method-Override"
+ 
+         @unique
+         class Method(StrEnum):
+@@ -123,45 +91,9 @@ class FlextOracleOicConstantsValues:
+     class OracleOicValidation:
+         """Oracle OIC validation scalar constants."""
+ 
+-        MIN_INTEGRATION_NAME_LENGTH: ClassVar[int] = 1
+-        MAX_INTEGRATION_NAME_LENGTH: ClassVar[int] = 100
+-        INTEGRATION_NAME_RE: ClassVar[t.RegexPattern] = re.compile(
+-            r"^[a-zA-Z0-9_\-\s]+$"
+-        )
+         CLIENT_ID_RE: ClassVar[t.RegexPattern] = re.compile(r"^[a-zA-Z0-9_\-\.]+$")
+-        VERSION_PATTERN: ClassVar[t.RegexPattern] = re.compile(
+-            r"^\\d{2}\\.\\d{2}\\.\\d{4}$",
+-        )
+-        VALID_INTEGRATION_STATUSES: ClassVar[frozenset[str]] = frozenset({
+-            "ACTIVATED",
+-            "DEACTIVATED",
+-            "DRAFT",
+-            "PUBLISHED",
+-            "RUNNING",
+-            "STOPPED",
+-            "ERROR",
+-        })
+-        VALID_CONNECTION_TYPES: ClassVar[frozenset[str]] = frozenset({
+-            "REST",
+-            "SOAP",
+-            "DATABASE",
+-            "FILE",
+-            "FTP",
+-            "SFTP",
+-        })
+-        VALID_CONNECTION_STATUSES: ClassVar[frozenset[str]] = frozenset({
+-            "ACTIVE",
+-            "INACTIVE",
+-            "ERROR",
+-            "unknown",
+-        })
+         MIN_CLIENT_ID_LENGTH: ClassVar[int] = 1
+         MIN_CLIENT_SECRET_LENGTH: ClassVar[int] = 8
+-        PERFORMANCE_THRESHOLDS: ClassVar[Mapping[str, float]] = MappingProxyType({
+-            "response_time_ms": 5000.0,
+-            "success_rate": 0.95,
+-            "error_rate": 0.05,
+-        })
+ 
+     class Cli:
+         """Oracle OIC CLI scalar constants."""
+diff --git a/src/flext_oracle_oic/_models/domain.py b/src/flext_oracle_oic/_models/domain.py
+index ea1e63c..0c95ad9 100644
+--- a/src/flext_oracle_oic/_models/domain.py
++++ b/src/flext_oracle_oic/_models/domain.py
+@@ -11,10 +11,10 @@ from typing import Annotated, ClassVar
+ from flext_auth import FlextAuthModels
+ from flext_core import m
+ 
+-from flext_oracle_oic import c, t
++from flext_oracle_oic import FlextOracleOicModelsConfig, c, t
+ 
+ 
+-class FlextOracleOicModelsDomain:
++class FlextOracleOicModelsDomain(FlextOracleOicModelsConfig):
+     """Oracle OIC domain models composed into ``m.OracleOic``."""
+ 
+     class OICAuthConfig(FlextAuthModels.Value):
+@@ -66,10 +66,6 @@ class FlextOracleOicModelsDomain:
+             t.PositiveInt,
+             m.Field(description="Request timeout in seconds"),
+         ] = c.DEFAULT_TIMEOUT_SECONDS
+-        max_retries: Annotated[
+-            t.RetryCount,
+-            m.Field(description="Maximum retry attempts"),
+-        ] = c.MAX_RETRY_ATTEMPTS
+         verify_ssl: Annotated[
+             bool,
+             m.Field(description="Verify SSL certificates"),
+@@ -143,30 +139,5 @@ class FlextOracleOicModelsDomain:
+             m.Field(description="Connection description"),
+         ] = ""
+ 
+-    class IntegrationStatus(FlextAuthModels.Entity):
+-        """Oracle OIC Integration status information.
+-
+-        EXTENSION Pattern: Value Object representing status
+-        for an Oracle OIC integration.
+-        """
+-
+-        integration_id: Annotated[
+-            str,
+-            m.Field(description="Integration unique identifier"),
+-        ]
+-        integration_version: Annotated[
+-            str,
+-            m.Field(description="Integration version"),
+-        ]
+-        status: Annotated[str, m.Field(description="Integration status")]
+-        last_updated: Annotated[
+-            str,
+-            m.Field(description="Last update timestamp"),
+-        ] = ""
+-        activated_by: Annotated[
+-            str,
+-            m.Field(description="User who activated the integration"),
+-        ] = ""
+-
+ 
+ __all__: list[str] = ["FlextOracleOicModelsDomain"]
+diff --git a/src/flext_oracle_oic/_models/field_validation.py b/src/flext_oracle_oic/_models/field_validation.py
+deleted file mode 100644
+index 0bd8346..0000000
+--- a/src/flext_oracle_oic/_models/field_validation.py
++++ /dev/null
+@@ -1,44 +0,0 @@
+-"""Field validation plan of the Oracle OIC model namespace.
+-
+-Copyright (c) 2026 FLEXT Team. All rights reserved.
+-SPDX-License-Identifier: MIT
+-"""
+-
+-from __future__ import annotations
+-
+-from collections.abc import Callable
+-from typing import Annotated, ClassVar
+-
+-from flext_core import m, p, t
+-
+-from flext_oracle_oic import FlextOracleOicModelsConfig
+-
+-
+-class FlextOracleOicModelsFieldValidation(FlextOracleOicModelsConfig):
+-    """Add the field validation plan to the configuration schemas."""
+-
+-    class FieldValidationPlan(m.Value):
+-        """Validated plan for one integration string field."""
+-
+-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(
+-            arbitrary_types_allowed=True,
+-            frozen=True,
+-        )
+-
+-        field_name: Annotated[str, m.Field(description="Name of the field to validate")]
+-        label: Annotated[str, m.Field(description="Human-readable label for the field")]
+-        required: Annotated[
+-            bool,
+-            m.Field(description="Whether the field is required"),
+-        ] = False
+-        required_message: Annotated[
+-            str,
+-            m.Field(description="Error message when required field is missing"),
+-        ] = ""
+-        validator: Annotated[
+-            Callable[[str], p.Result[str]],
+-            m.Field(description="Validation function for the field value"),
+-        ]
+-
+-
+-__all__: list[str] = ["FlextOracleOicModelsFieldValidation"]
+diff --git a/src/flext_oracle_oic/_protocols/domain.py b/src/flext_oracle_oic/_protocols/domain.py
+index 887f58a..b17736e 100644
+--- a/src/flext_oracle_oic/_protocols/domain.py
++++ b/src/flext_oracle_oic/_protocols/domain.py
+@@ -176,11 +176,6 @@ class FlextOracleOicProtocolsDomain:
+             """Request timeout in seconds."""
+             ...
+ 
+-        @property
+-        def max_retries(self) -> t.RetryCount:
+-            """Maximum retry attempts."""
+-            ...
+-
+         @property
+         def verify_ssl(self) -> bool:
+             """Verify SSL certificates."""
+@@ -253,30 +248,5 @@ class FlextOracleOicProtocolsDomain:
+         connection_type: str
+         description: str
+ 
+-    @runtime_checkable
+-    class IntegrationStatus(FlextAuthProtocols.BaseModel, Protocol):
+-        """Structural data contract projected from the owning model."""
+-
+-        version: t.NonNegativeInt
+-        unique_id: t.NonEmptyStr
+-
+-        @property
+-        def created_at(self) -> datetime:
+-            """Creation timestamp (configured timezone)."""
+-            ...
+-
+-        updated_at: datetime | None
+-
+-        @property
+-        def domain_events(self) -> Sequence[p.DomainEvent]:
+-            """List of uncommitted domain events for event sourcing."""
+-            ...
+-
+-        integration_id: str
+-        integration_version: str
+-        status: str
+-        last_updated: str
+-        activated_by: str
+-
+ 
+ __all__: list[str] = ["FlextOracleOicProtocolsDomain"]
+diff --git a/src/flext_oracle_oic/_protocols/field_validation.py b/src/flext_oracle_oic/_protocols/field_validation.py
+deleted file mode 100644
+index 7f3bede..0000000
+--- a/src/flext_oracle_oic/_protocols/field_validation.py
++++ /dev/null
+@@ -1,80 +0,0 @@
+-# AUTO-GENERATED FILE — Regenerate with: make check
+-"""Source-derived structural model contracts.
+-
+-Copyright (c) 2026 FLEXT Team. All rights reserved.
+-src/flext_oracle_oic/_protocols/field_validation
+-SPDX-License-Identifier: MIT
+-"""
+-
+-from __future__ import annotations
+-
+-from collections.abc import Callable, Mapping
+-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+-
+-from flext_auth import FlextAuthProtocols
+-from pydantic import JsonValue
+-
+-if TYPE_CHECKING:
+-    from flext_auth import p
+-
+-
+-class FlextOracleOicProtocolsFieldValidation:
+-    """Own the structural contracts declared by its model source."""
+-
+-    @runtime_checkable
+-    class FieldValidationPlan(FlextAuthProtocols.BaseModel, Protocol):
+-        """Structural data contract projected from the owning model."""
+-
+-        @property
+-        def field_name(self) -> str:
+-            """Name of the field to validate."""
+-            ...
+-
+-        @property
+-        def label(self) -> str:
+-            """Human-readable label for the field."""
+-            ...
+-
+-        @property
+-        def required(self) -> bool:
+-            """Whether the field is required."""
+-            ...
+-
+-        @property
+-        def required_message(self) -> str:
+-            """Error message when required field is missing."""
+-            ...
+-
+-        @property
+-        def validator(self) -> Callable[[str], p.Result[str]]:
+-            """Validation function for the field value."""
+-            ...
+-
+-    @runtime_checkable
+-    class Config(FlextAuthProtocols.BaseModel, Protocol):
+-        """Structural data contract projected from the owning model."""
+-
+-        @property
+-        def api(self) -> Mapping[str, JsonValue]:
+-            """Structural member projected from the owning model."""
+-            ...
+-
+-        @property
+-        def integration(self) -> Mapping[str, JsonValue]:
+-            """Structural member projected from the owning model."""
+-            ...
+-
+-        @property
+-        def validation(self) -> Mapping[str, JsonValue]:
+-            """Structural member projected from the owning model."""
+-            ...
+-
+-        @property
+-        def monitoring(self) -> Mapping[str, JsonValue]:
+-            """Structural member projected from the owning model."""
+-            ...
+-
+-
+-__all__: list[str] = [
+-    "FlextOracleOicProtocolsFieldValidation",
+-]
+diff --git a/src/flext_oracle_oic/_settings.py b/src/flext_oracle_oic/_settings.py
+index 6080cdc..db7eb89 100644
+--- a/src/flext_oracle_oic/_settings.py
++++ b/src/flext_oracle_oic/_settings.py
+@@ -36,7 +36,7 @@ class FlextOracleOicSettings(FlextSettings):
+     )
+ 
+     class OracleOicSettings(m.BaseModel):
+-        """Namespaced Oracle OIC connection + OAuth + feature-flag scalars.
++        """Namespaced Oracle OIC connection and OAuth scalars.
+ 
+         Defaults live on the assignment side (checker-visible optional
+         constructor parameters).
+@@ -57,23 +57,10 @@ class FlextOracleOicSettings(FlextSettings):
+             int,
+             m.Field(description="Request timeout in seconds"),
+         ] = 30
+-        max_retries: Annotated[int, m.Field(description="Maximum retry attempts")] = 3
+         verify_ssl: Annotated[bool, m.Field(description="Verify TLS certificates")] = (
+             True
+         )
+         use_ssl: Annotated[bool, m.Field(description="Use TLS transport")] = True
+-        enable_monitoring: Annotated[
+-            bool,
+-            m.Field(description="Enable monitoring client"),
+-        ] = True
+-        enable_enterprise_patterns: Annotated[
+-            bool,
+-            m.Field(description="Enable enterprise patterns"),
+-        ] = True
+-        enable_orchestration: Annotated[
+-            bool,
+-            m.Field(description="Enable orchestration operations"),
+-        ] = True
+         oauth_client_id: Annotated[
+             str,
+             m.Field(description="IDCS OAuth2 client ID"),
+diff --git a/src/flext_oracle_oic/_utilities/connection_validation.py b/src/flext_oracle_oic/_utilities/connection_validation.py
+index 11f3556..d26ebef 100644
+--- a/src/flext_oracle_oic/_utilities/connection_validation.py
++++ b/src/flext_oracle_oic/_utilities/connection_validation.py
+@@ -8,43 +8,12 @@ from __future__ import annotations
+ 
+ from flext_core import r
+ 
+-from flext_oracle_oic import c, p
++from flext_oracle_oic import p
+ 
+ 
+ class FlextOracleOicUtilitiesConnectionValidation:
+     """Oracle OIC connection validation utilities."""
+ 
+-    @staticmethod
+-    def _validate_closed_string(
+-        value: p.AttributeProbe,
+-        *,
+-        field_label: str,
+-        valid_values: frozenset[str],
+-    ) -> p.Result[str]:
+-        """Validate one upper-cased string against a closed canonical set.
+-
+-        Args:
+-            value: Value to validate.
+-            field_label: Label used in failure messages.
+-            valid_values: Canonical values the input must match.
+-
+-        Returns:
+-            Result wrapping the normalized value.
+-
+-        """
+-        match value:
+-            case str():
+-                pass
+-            case _:
+-                return r[str].fail(f"{field_label} must be a string")
+-        normalized_value = value.upper().strip()
+-        if normalized_value not in valid_values:
+-            formatted_values = ", ".join(sorted(valid_values))
+-            return r[str].fail(
+-                f"Invalid {field_label.lower()}. Valid: {formatted_values}",
+-            )
+-        return r[str].ok(normalized_value)
+-
+     @staticmethod
+     def validate_base_url(base_url: p.AttributeProbe) -> p.Result[str]:
+         """Validate an Oracle OIC base URL.
+@@ -68,39 +37,5 @@ class FlextOracleOicUtilitiesConnectionValidation:
+             return r[str].fail("Base URL must start with http:// or https://")
+         return r[str].ok(base_url)
+ 
+-    @staticmethod
+-    def validate_connection_status(status: p.AttributeProbe) -> p.Result[str]:
+-        """Validate an Oracle OIC connection status.
+-
+-        Args:
+-            status: Connection status to validate.
+-
+-        Returns:
+-            Result wrapping the validated status.
+-
+-        """
+-        return FlextOracleOicUtilitiesConnectionValidation._validate_closed_string(
+-            status,
+-            field_label="Connection status",
+-            valid_values=c.OracleOic.OracleOicValidation.VALID_CONNECTION_STATUSES,
+-        )
+-
+-    @staticmethod
+-    def validate_connection_type(connection_type: p.AttributeProbe) -> p.Result[str]:
+-        """Validate an Oracle OIC connection type.
+-
+-        Args:
+-            connection_type: Connection type to validate.
+-
+-        Returns:
+-            Result wrapping the validated type.
+-
+-        """
+-        return FlextOracleOicUtilitiesConnectionValidation._validate_closed_string(
+-            connection_type,
+-            field_label="Connection type",
+-            valid_values=c.OracleOic.OracleOicValidation.VALID_CONNECTION_TYPES,
+-        )
+-
+ 
+ __all__: list[str] = ["FlextOracleOicUtilitiesConnectionValidation"]
+diff --git a/src/flext_oracle_oic/_utilities/monitoring.py b/src/flext_oracle_oic/_utilities/monitoring.py
+deleted file mode 100644
+index f3684b7..0000000
+--- a/src/flext_oracle_oic/_utilities/monitoring.py
++++ /dev/null
+@@ -1,164 +0,0 @@
+-"""Oracle OIC monitoring and health check utilities mixin.
+-
+-Copyright (c) 2026 FLEXT Team. All rights reserved.
+-SPDX-License-Identifier: MIT
+-"""
+-
+-from __future__ import annotations
+-
+-from flext_auth import u
+-from flext_core import r
+-
+-from flext_oracle_oic import c, p, t
+-
+-
+-class FlextOracleOicUtilitiesMonitoring:
+-    """Oracle OIC monitoring and health check utilities."""
+-
+-    @staticmethod
+-    def _assess_metric(
+-        metric_key: str,
+-        metric_value: float,
+-    ) -> tuple[str | None, str | None, bool]:
+-        """Return warning/critical/recommendation for one metric."""
+-        match metric_key:
+-            case "average_response_time":
+-                threshold = c.OracleOic.OracleOicValidation.PERFORMANCE_THRESHOLDS[
+-                    "response_time_ms"
+-                ]
+-                if metric_value > threshold:
+-                    return (
+-                        (
+-                            f"High response time: {metric_value}ms "
+-                            f"(threshold: {threshold}ms)"
+-                        ),
+-                        "Consider optimizing integration mappings or pooling",
+-                        False,
+-                    )
+-            case "success_rate":
+-                threshold = c.OracleOic.OracleOicValidation.PERFORMANCE_THRESHOLDS[
+-                    "success_rate"
+-                ]
+-                if metric_value < threshold:
+-                    return (
+-                        (
+-                            f"Low success rate: {metric_value:.2%} "
+-                            f"(threshold: {threshold:.2%})"
+-                        ),
+-                        "Investigate integration failures and error patterns",
+-                        True,
+-                    )
+-            case "error_rate":
+-                threshold = c.OracleOic.OracleOicValidation.PERFORMANCE_THRESHOLDS[
+-                    "error_rate"
+-                ]
+-                if metric_value > threshold:
+-                    return (
+-                        (
+-                            f"High error rate: {metric_value:.2%} "
+-                            f"(threshold: {threshold:.2%})"
+-                        ),
+-                        "Review error logs and implement error handling improvements",
+-                        False,
+-                    )
+-            case _:
+-                pass
+-        return (None, None, False)
+-
+-    @staticmethod
+-    def _components_validation_error(components: t.JsonValue) -> str | None:
+-        """Return first component-validation error, if any."""
+-        if not isinstance(components, dict):
+-            return "Components must be a dictionary"
+-        for component_name, component_data in components.items():
+-            if not isinstance(component_data, dict):
+-                return f"Component {component_name} data must be a dictionary"
+-            if "status" not in component_data:
+-                return f"Component {component_name} must have status"
+-        return None
+-
+-    @staticmethod
+-    def analyze_performance_metrics(metrics: t.JsonMapping) -> p.Result[t.JsonMapping]:
+-        """Analyze Oracle OIC performance metrics.
+-
+-        Args:
+-            metrics: Performance metrics data.
+-
+-        Returns:
+-            Result wrapping the analysis results.
+-
+-        """
+-        overall_health: str = c.HealthStatus.HEALTHY.value
+-        warnings: list[str] = []
+-        critical_issues: list[str] = []
+-        recommendations: list[str] = []
+-        for metric_key in ("average_response_time", "success_rate", "error_rate"):
+-            metric_value_raw = metrics.get(metric_key)
+-            if not isinstance(metric_value_raw, c.NUMERIC_TYPES):
+-                continue
+-            metric_value = float(metric_value_raw)
+-            issue, recommendation, is_critical = (
+-                FlextOracleOicUtilitiesMonitoring._assess_metric(
+-                    metric_key,
+-                    metric_value,
+-                )
+-            )
+-            if issue is None:
+-                continue
+-            if is_critical:
+-                critical_issues.append(issue)
+-                overall_health = c.HealthStatus.UNHEALTHY.value
+-            else:
+-                warnings.append(issue)
+-            if recommendation is not None:
+-                recommendations.append(recommendation)
+-        analysis = {
+-            "overall_health": overall_health,
+-            "warnings": list(warnings),
+-            "critical_issues": list(critical_issues),
+-            "recommendations": list(recommendations),
+-        }
+-        return r[t.JsonMapping].ok(u.json_mapping_adapter().validate_python(analysis))
+-
+-    @staticmethod
+-    def validate_health_status(health_data: t.JsonMapping) -> p.Result[t.JsonMapping]:
+-        """Validate Oracle OIC health check data.
+-
+-        Args:
+-            health_data: Health check response data.
+-
+-        Returns:
+-            Result wrapping the validated health data.
+-
+-        """
+-        validated_data = u.json_dict_adapter().validate_python(health_data)
+-        error_message: str | None = None
+-        status = health_data.get("status")
+-        valid_statuses = {
+-            c.OracleOic.Monitoring.HealthStatus.HEALTHY.value,
+-            c.OracleOic.Monitoring.HealthStatus.UNHEALTHY.value,
+-            c.OracleOic.Monitoring.HealthStatus.ERROR.value,
+-            c.OracleOic.Monitoring.HealthStatus.UNKNOWN.value,
+-        }
+-        if status is None:
+-            error_message = "Health data must include status"
+-        elif status not in valid_statuses:
+-            error_message = (
+-                "Invalid health status. Valid: healthy, unhealthy, error, unknown"
+-            )
+-        else:
+-            components = health_data.get("components")
+-            if components is not None:
+-                error_message = (
+-                    FlextOracleOicUtilitiesMonitoring._components_validation_error(
+-                        components,
+-                    )
+-                )
+-        if error_message is not None:
+-            return r[t.JsonMapping].fail(error_message)
+-        if "timestamp" not in validated_data:
+-            validated_data["timestamp"] = u.now().isoformat()
+-        return r[t.JsonMapping].ok(validated_data)
+-
+-
+-__all__: list[str] = ["FlextOracleOicUtilitiesMonitoring"]
+diff --git a/src/flext_oracle_oic/_utilities/oracle_oic.py b/src/flext_oracle_oic/_utilities/oracle_oic.py
+deleted file mode 100644
+index 7f097f8..0000000
+--- a/src/flext_oracle_oic/_utilities/oracle_oic.py
++++ /dev/null
+@@ -1,153 +0,0 @@
+-"""Oracle OIC integration validation utilities mixin.
+-
+-Copyright (c) 2026 FLEXT Team. All rights reserved.
+-SPDX-License-Identifier: MIT
+-"""
+-
+-from __future__ import annotations
+-
+-from collections.abc import MutableSequence
+-
+-from flext_auth import u
+-from flext_core import r
+-
+-from flext_oracle_oic import c, m, p, t
+-
+-
+-class FlextOracleOicUtilitiesOracleOic:
+-    """Oracle OIC integration validation utilities."""
+-
+-    @staticmethod
+-    def validate_integration_data(
+-        integration_data: t.JsonMapping,
+-    ) -> p.Result[t.JsonMapping]:
+-        """Validate complete Oracle OIC integration data.
+-
+-        Args:
+-            integration_data: Integration configuration data.
+-
+-        Returns:
+-            Result wrapping the validated data.
+-
+-        """
+-        errors: MutableSequence[str] = []
+-        validated_data = u.json_dict_adapter().validate_python(integration_data)
+-        field_specs: tuple[
+-            m.OracleOic.FieldValidationPlan,
+-            ...,
+-        ] = (
+-            m.OracleOic.FieldValidationPlan(
+-                field_name="name",
+-                label="Name",
+-                required=True,
+-                required_message="Integration name is required",
+-                validator=FlextOracleOicUtilitiesOracleOic.validate_integration_name,
+-            ),
+-            m.OracleOic.FieldValidationPlan(
+-                field_name="version",
+-                label="Version",
+-                validator=FlextOracleOicUtilitiesOracleOic.validate_integration_version,
+-            ),
+-            m.OracleOic.FieldValidationPlan(
+-                field_name="status",
+-                label="Status",
+-                validator=FlextOracleOicUtilitiesOracleOic.validate_integration_status,
+-            ),
+-        )
+-        for field_plan in field_specs:
+-            FlextOracleOicUtilitiesOracleOic.validate_string_field(
+-                integration_data=integration_data,
+-                validated_data=validated_data,
+-                errors=errors,
+-                plan=field_plan,
+-            )
+-        if errors:
+-            return r[t.JsonMapping].fail_op("Integration validation", "; ".join(errors))
+-        return r[t.JsonMapping].ok(validated_data)
+-
+-    @staticmethod
+-    def validate_string_field(
+-        *,
+-        integration_data: t.JsonMapping,
+-        validated_data: t.MutableJsonMapping,
+-        errors: MutableSequence[str],
+-        plan: p.OracleOic.FieldValidationPlan,
+-    ) -> None:
+-        """Validate one string field and update normalized payload or errors."""
+-        if plan.field_name not in integration_data:
+-            if plan.required:
+-                errors.append(plan.required_message)
+-            return
+-        field_value = integration_data[plan.field_name]
+-        match field_value:
+-            case str():
+-                field_result = plan.validator(field_value)
+-                if field_result.failure:
+-                    errors.append(f"{plan.label} validation: {field_result.error}")
+-                else:
+-                    validated_data[plan.field_name] = field_result.value
+-            case _:
+-                errors.append(
+-                    f"{plan.label} validation: "
+-                    f"Integration {plan.field_name} must be a string",
+-                )
+-
+-    @staticmethod
+-    def validate_integration_name(name: str) -> p.Result[str]:
+-        """Validate an Oracle OIC integration name.
+-
+-        Args:
+-            name: Integration name to validate.
+-
+-        Returns:
+-            Result wrapping the validated name.
+-
+-        """
+-        name = name.strip()
+-        if not name:
+-            return r[str].fail("Integration name cannot be empty")
+-        if len(name) < c.OracleOic.OracleOicValidation.MIN_INTEGRATION_NAME_LENGTH:
+-            return r[str].fail("Integration name too short")
+-        if len(name) > c.OracleOic.OracleOicValidation.MAX_INTEGRATION_NAME_LENGTH:
+-            return r[str].fail("Integration name too long")
+-        if not c.OracleOic.OracleOicValidation.INTEGRATION_NAME_RE.match(name):
+-            return r[str].fail("Integration name contains invalid characters")
+-        return r[str].ok(name)
+-
+-    @staticmethod
+-    def validate_integration_status(status: str) -> p.Result[str]:
+-        """Validate an Oracle OIC integration status.
+-
+-        Args:
+-            status: Integration status to validate.
+-
+-        Returns:
+-            Result wrapping the validated status.
+-
+-        """
+-        status = status.upper().strip()
+-        if status not in c.OracleOic.OracleOicValidation.VALID_INTEGRATION_STATUSES:
+-            valid_statuses = ", ".join(
+-                sorted(c.OracleOic.OracleOicValidation.VALID_INTEGRATION_STATUSES),
+-            )
+-            return r[str].fail(f"Invalid integration status. Valid: {valid_statuses}")
+-        return r[str].ok(status)
+-
+-    @staticmethod
+-    def validate_integration_version(version: str) -> p.Result[str]:
+-        """Validate an Oracle OIC integration version format.
+-
+-        Args:
+-            version: Version string to validate (format: XX.XX.XXXX).
+-
+-        Returns:
+-            Result wrapping the validated version.
+-
+-        """
+-        version = version.strip()
+-        if not c.OracleOic.OracleOicValidation.VERSION_PATTERN.match(version):
+-            return r[str].fail("Invalid version format. Expected: XX.XX.XXXX")
+-        return r[str].ok(version)
+-
+-
+-__all__: list[str] = ["FlextOracleOicUtilitiesOracleOic"]
+diff --git a/src/flext_oracle_oic/api.py b/src/flext_oracle_oic/api.py
+index 70eaa57..41090d1 100644
+--- a/src/flext_oracle_oic/api.py
++++ b/src/flext_oracle_oic/api.py
+@@ -29,12 +29,9 @@ class FlextOracleOicApi(FlextOracleOicService):
+     - `u.fetch_logger(...)` / `p.Logger`: Structured logging for OIC operations
+ 
+     Provides unified access to all Oracle OIC functionality:
+-    - Integration lifecycle management (create, update, delete, activate)
+-    - Authentication and authorization (OAuth2, IDCS)
+-    - Connection testing and health monitoring
+-    - Integration pattern execution (app-driven, scheduled, file transfer)
+-    - Enterprise orchestration patterns (Message Router, Scatter-Gather)
+-    - Monitoring and observability
++    - Integrations: read, delete, activate, deactivate and run now
++    - Connections: read
++    - Authentication (OAuth2 client credentials of IDCS)
+     """
+ 
+     def __init__(self, settings: FlextOracleOicSettings | None = None) -> None:
+@@ -98,42 +95,6 @@ class FlextOracleOicApi(FlextOracleOicService):
+         """
+         return self._service.execute(**kwargs)
+ 
+-    @override
+-    def execute_app_driven_orchestration(
+-        self,
+-        integration_id: str,
+-        payload: t.JsonMapping,
+-    ) -> p.Result[t.JsonMapping]:
+-        """Execute the app-driven orchestration pattern.
+-
+-        Args:
+-            integration_id: The integration identifier.
+-            payload: Orchestration payload data.
+-
+-        Returns:
+-            Result wrapping the orchestration execution output.
+-
+-        """
+-        return self._service.execute_app_driven_orchestration(integration_id, payload)
+-
+-    @override
+-    def execute_file_transfer(
+-        self,
+-        integration_id: str,
+-        file_config: t.JsonMapping,
+-    ) -> p.Result[t.JsonMapping]:
+-        """Execute the file transfer pattern.
+-
+-        Args:
+-            integration_id: The integration identifier.
+-            file_config: File transfer configuration.
+-
+-        Returns:
+-            Result wrapping the file transfer execution output.
+-
+-        """
+-        return self._service.execute_file_transfer(integration_id, file_config)
+-
+     @override
+     def execute_scheduled_orchestration(
+         self,
+@@ -189,21 +150,10 @@ class FlextOracleOicApi(FlextOracleOicService):
+ 
+         """
+         return r[t.JsonMapping].ok({
+-            "enable_monitoring": self._oic_config.OracleOic.enable_monitoring,
+             "use_ssl": self._oic_config.OracleOic.use_ssl,
+             "verify_ssl": self._oic_config.OracleOic.verify_ssl,
+         })
+ 
+-    @override
+-    def fetch_health_status(self) -> p.Result[t.JsonMapping]:
+-        """Fetch the Oracle OIC health status.
+-
+-        Returns:
+-            Result wrapping the health status information.
+-
+-        """
+-        return self._service.fetch_health_status()
+-
+     @override
+     def fetch_integration(
+         self,
+@@ -220,16 +170,6 @@ class FlextOracleOicApi(FlextOracleOicService):
+         """
+         return self._service.fetch_integration(integration_id)
+ 
+-    @override
+-    def fetch_performance_metrics(self) -> p.Result[t.JsonMapping]:
+-        """Fetch Oracle OIC performance metrics.
+-
+-        Returns:
+-            Result wrapping the performance metrics.
+-
+-        """
+-        return self._service.fetch_performance_metrics()
+-
+     @override
+     def list_integrations(self) -> p.Result[Sequence[p.OracleOic.OICIntegrationInfo]]:
+         """List all Oracle OIC integrations.
+@@ -240,16 +180,6 @@ class FlextOracleOicApi(FlextOracleOicService):
+         """
+         return self._service.list_integrations()
+ 
+-    @override
+-    def refresh_auth_token(self) -> p.Result[str]:
+-        """Refresh the OAuth2 authentication token.
+-
+-        Returns:
+-            Result wrapping the new access token.
+-
+-        """
+-        return self._service.refresh_auth_token()
+-
+     @override
+     def test_connection(self) -> p.Result[bool]:
+         """Test the connection to the Oracle OIC instance.
+@@ -260,37 +190,6 @@ class FlextOracleOicApi(FlextOracleOicService):
+         """
+         return self._service.test_connection()
+ 
+-    @override
+-    def update_integration(
+-        self,
+-        integration_id: str,
+-        integration_data: t.JsonMapping,
+-    ) -> p.Result[p.OracleOic.OICIntegrationInfo]:
+-        """Update an existing Oracle OIC integration.
+-
+-        Args:
+-            integration_id: The integration identifier.
+-            integration_data: Updated integration configuration.
+-
+-        Returns:
+-            Result wrapping the updated integration information.
+-
+-        """
+-        return self._service.update_integration(integration_id, integration_data)
+-
+-    @override
+-    def validate_auth_token(self, token: str) -> p.Result[bool]:
+-        """Validate an OAuth2 authentication token.
+-
+-        Args:
+-            token: Token to validate.
+-
+-        Returns:
+-            Result holding the validation verdict.
+-
+-        """
+-        return self._service.validate_auth_token(token)
+-
+ 
+ oracle_oic: FlextOracleOicApi
+ """The process-wide oracle_oic facade singleton; resolved on first read."""
+diff --git a/src/flext_oracle_oic/base.py b/src/flext_oracle_oic/base.py
+index f0da0a8..e372e63 100644
+--- a/src/flext_oracle_oic/base.py
++++ b/src/flext_oracle_oic/base.py
+@@ -10,7 +10,7 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
+-from collections.abc import Mapping, Sequence
++from collections.abc import Sequence
+ from typing import TYPE_CHECKING, Annotated, Self, override
+ 
+ from flext_core import FlextService
+@@ -35,7 +35,7 @@ class FlextOracleOicServiceBase(FlextService[Sequence[p.OracleOic.OICIntegration
+ 
+     Provides:
+     - Client lifecycle management (_get_client)
+-    - Value normalization helpers (_as_text, _to_general_value)
++    - Value normalization helpers (_as_text)
+     - Context manager support
+     - Settings access
+     """
+@@ -47,7 +47,6 @@ class FlextOracleOicServiceBase(FlextService[Sequence[p.OracleOic.OICIntegration
+         ),
+     ] = m.Field(default_factory=FlextOracleOicSettings.fetch_global)
+     _client: FlextOracleOicClient | None = m.PrivateAttr(default=None)
+-    _authenticator: t.JsonValue | None = m.PrivateAttr(default=None)
+ 
+     def __enter__(self) -> Self:
+         """Enter the service session; the OIC client is created on first use.
+@@ -90,35 +89,6 @@ class FlextOracleOicServiceBase(FlextService[Sequence[p.OracleOic.OICIntegration
+             return default
+         return str(value)
+ 
+-    @staticmethod
+-    def _to_general_value(
+-        value: t.JsonValue | t.Scalar | Mapping[str, t.Scalar] | Sequence[t.Scalar],
+-    ) -> t.JsonValue:
+-        """Normalize an arbitrary runtime value into a JSON-compatible value.
+-
+-        Args:
+-            value: Value to normalize.
+-
+-        Returns:
+-            The normalized JSON-compatible value.
+-
+-        """
+-        if isinstance(value, bytes):
+-            return value.decode(errors=c.MergeStrategy.REPLACE)
+-        if isinstance(value, c.PRIMITIVES_TYPES) or value is None:
+-            return value
+-        if isinstance(value, Mapping):
+-            return {
+-                k: FlextOracleOicServiceBase._to_general_value(v)
+-                for k, v in value.items()
+-            }
+-        match value:
+-            case list() | tuple():
+-                return [FlextOracleOicServiceBase._to_general_value(v) for v in value]
+-            case _:
+-                pass
+-        return str(value)
+-
+     def _build_integration_info(
+         self,
+         data: t.JsonMapping,
+@@ -239,7 +209,6 @@ class FlextOracleOicServiceBase(FlextService[Sequence[p.OracleOic.OICIntegration
+                 api_version=self.oic_settings.OracleOic.api_version,
+                 integration_instance=self.oic_settings.OracleOic.integration_instance,
+                 request_timeout=self.oic_settings.OracleOic.request_timeout,
+-                max_retries=self.oic_settings.OracleOic.max_retries,
+                 verify_ssl=self.oic_settings.OracleOic.verify_ssl,
+             )
+             auth_config = m.OracleOic.OICAuthConfig(
+diff --git a/src/flext_oracle_oic/config_models.py b/src/flext_oracle_oic/config_models.py
+index bc2f2ca..fe835e1 100644
+--- a/src/flext_oracle_oic/config_models.py
++++ b/src/flext_oracle_oic/config_models.py
+@@ -28,7 +28,6 @@ class FlextOracleOicModelsConfig:
+         api: Mapping[str, JsonValue]
+         integration: Mapping[str, JsonValue]
+         validation: Mapping[str, JsonValue]
+-        monitoring: Mapping[str, JsonValue]
+ 
+ 
+ __all__: list[str] = ["FlextOracleOicModelsConfig"]
+diff --git a/src/flext_oracle_oic/ext_client.py b/src/flext_oracle_oic/ext_client.py
+index fc43aae..c4d4f49 100644
+--- a/src/flext_oracle_oic/ext_client.py
++++ b/src/flext_oracle_oic/ext_client.py
+@@ -14,6 +14,7 @@ from __future__ import annotations
+ from collections.abc import Iterator, Mapping, Sequence
+ from http import HTTPStatus
+ from typing import TYPE_CHECKING, Self
++from urllib.parse import quote
+ 
+ from flext_api import FlextApi, FlextApiSettings
+ from flext_auth import FlextAuthClientCredentials
+@@ -107,142 +108,39 @@ class FlextOracleOicClient:
+             return f"{resource_aud} {audience}:443/ic/api/"
+         return auth_config.oauth_scope or c.OracleOic.CONSUMER_SCOPE
+ 
+-    def create_connection(
+-        self,
+-        connection_data: t.JsonMapping,
+-    ) -> p.Result[t.JsonMapping]:
+-        """Create a connection in OIC.
+-
+-        Args:
+-            connection_data: Connection payload sent to the OIC connections
+-                endpoint.
+-
+-        Returns:
+-            Result wrapping the created connection payload.
+-
+-        """
+-        json_data = u.json_dict_adapter().validate_python(connection_data)
+-        return self.make_request(
+-            c.OracleOic.API.Method.POST,
+-            "/connections",
+-            json=json_data,
+-        )
+-
+-    def create_integration(
+-        self,
+-        integration_data: t.JsonMapping,
+-    ) -> p.Result[t.JsonMapping]:
+-        """Create an integration in OIC.
+-
+-        Args:
+-            integration_data: Integration payload sent to the OIC integrations
+-                endpoint.
+-
+-        Returns:
+-            Result wrapping the created integration payload.
+-
+-        """
+-        return self.make_request(
+-            c.OracleOic.API.Method.POST,
+-            "/integrations",
+-            json=integration_data,
+-        )
+-
+-    def execute_file_transfer(
+-        self,
+-        integration_id: str,
+-        file_config: t.JsonMapping,
+-    ) -> t.JsonMapping:
+-        """Execute the file transfer pattern for an integration.
+-
+-        Args:
+-            integration_id: Identifier of the target integration.
+-            file_config: File transfer configuration sent to the OIC files
+-                endpoint.
+-
+-        Returns:
+-            The OIC response payload for the file transfer request. The
+-            underlying result is unwrapped, so a failed request raises
+-            ``RuntimeError``.
+-
+-        """
+-        endpoint = f"/integrations/{integration_id}/files"
+-        result = self.make_request(
+-            c.OracleOic.API.Method.POST,
+-            endpoint,
+-            json=file_config,
+-        )
+-        return result.unwrap()
+-
+-    def execute_scheduled_orchestration(
+-        self,
+-        integration_id: str,
+-        schedule_config: t.JsonMapping,
+-    ) -> t.JsonMapping:
+-        """Execute the scheduled orchestration pattern for an integration.
+-
+-        Args:
+-            integration_id: Identifier of the target integration.
+-            schedule_config: Schedule configuration sent to the OIC schedules
+-                endpoint.
+-
+-        Returns:
+-            The OIC response payload for the schedule request. The underlying
+-            result is unwrapped, so a failed request raises ``RuntimeError``.
+-
+-        """
+-        endpoint = f"/integrations/{integration_id}/schedules"
+-        result = self.make_request(
+-            c.OracleOic.API.Method.POST,
+-            endpoint,
+-            json=schedule_config,
+-        )
+-        return result.unwrap()
+-
+     def fetch_connections(
+-        self,
+-        type_filter: Sequence[str] | None = None,
+-        page_size: int = 100,
++        self, page_size: int = 100
+     ) -> p.Result[Sequence[t.JsonMapping]]:
+         """Fetch adapter connections from OIC.
+ 
+         Args:
+-            type_filter: Adapter types to filter on; all connections when
+-                omitted.
+             page_size: Number of records requested per page.
+ 
+         Returns:
+             Result wrapping the collected connection records.
+ 
+         """
+-        params: t.MutableStrMapping = {}
+-        if type_filter:
+-            params["q"] = f"adapterType in ({','.join(type_filter)})"
+-        return self.paginate_request("/connections", page_size=page_size, params=params)
++        return self.paginate_request("/connections", page_size=page_size)
+ 
+     def fetch_integrations(
+         self,
+-        status_filter: Sequence[str] | None = None,
++        status: c.OracleOic.Integration.Status | None = None,
+         page_size: int = 100,
+     ) -> p.Result[Sequence[t.JsonMapping]]:
+         """Fetch integration flows from OIC.
+ 
+         Args:
+-            status_filter: Integration statuses to filter on; all integrations
+-                when omitted.
++            status: The one status to filter on; all integrations when omitted.
+             page_size: Number of records requested per page.
+ 
+         Returns:
+             Result wrapping the collected integration records.
+ 
+         """
+-        params: t.MutableStrMapping = {}
+-        if status_filter:
+-            params["q"] = f"status in ({','.join(status_filter)})"
+         return self.paginate_request(
+             "/integrations",
+             page_size=page_size,
+-            params=params,
++            params={"q": f"{{status: '{status}'}}"} if status else None,
+         )
+ 
+     def fetch_lookups(
+@@ -424,24 +322,34 @@ class FlextOracleOicClient:
+             previous = page.items
+             offset += len(page.items)
+ 
+-    def update_integration(
++    def request_integration(
+         self,
++        method: str,
+         integration_id: str,
+-        integration_data: t.JsonMapping,
++        resource: str = "",
++        json: t.JsonMapping | None = None,
++        headers: t.StrMapping | None = None,
+     ) -> p.Result[t.JsonMapping]:
+-        """Update an integration in OIC.
++        """Make one request against one integration version.
+ 
+         Args:
+-            integration_id: Identifier of the target integration.
+-            integration_data: Updated integration payload.
++            method: HTTP method name.
++            integration_id: Composite identifier, ``CODE|01.00.0000``; the
++                separator is encoded here.
++            resource: Path below the integration, or nothing for itself.
++            json: Optional JSON payload.
++            headers: Optional headers of this request.
+ 
+         Returns:
+-            Result wrapping the updated integration payload.
++            Result wrapping the parsed OIC response payload or an HTTP failure.
+ 
+         """
+-        endpoint = f"/integrations/{integration_id}"
+-        json_data = u.json_dict_adapter().validate_python(integration_data)
+-        return self.make_request(c.OracleOic.API.Method.PUT, endpoint, json=json_data)
++        return self.make_request(
++            method,
++            f"/integrations/{quote(integration_id, safe='')}{resource}",
++            json=json,
++            request_kwargs={"headers": dict(headers or {})},
++        )
+ 
+     @staticmethod
+     def _parse_api_response(
+diff --git a/src/flext_oracle_oic/services/auth.py b/src/flext_oracle_oic/services/auth.py
+deleted file mode 100644
+index 62fee14..0000000
+--- a/src/flext_oracle_oic/services/auth.py
++++ /dev/null
+@@ -1,60 +0,0 @@
+-"""FLEXT Oracle OIC Auth - Token refresh and validation operations.
+-
+-Mixin providing authentication operations for the FlextOracleOicService facade.
+-
+-Copyright (c) 2025 FLEXT Team. All rights reserved.
+-SPDX-License-Identifier: MIT
+-
+-"""
+-
+-from __future__ import annotations
+-
+-from flext_oracle_oic import FlextOracleOicServiceBase, c, p, r
+-
+-
+-class FlextOracleOicAuth(FlextOracleOicServiceBase):
+-    """Mixin providing authentication operations for FlextOracleOicService facade."""
+-
+-    def refresh_auth_token(self) -> p.Result[str]:
+-        """Refresh the OAuth2 authentication token.
+-
+-        Returns:
+-            Result wrapping the new access token.
+-
+-        """
+-        try:
+-            if not self._authenticator:
+-                return r[str].fail("Authenticator not initialized")
+-            refresh_fn = getattr(self._authenticator, "refresh_token", None)
+-            if not callable(refresh_fn):
+-                return r[str].fail("Authenticator has no refresh_token")
+-            token = refresh_fn()
+-            return r[str].ok(str(token))
+-        except c.EXC_NETWORK_TYPE as e:
+-            self.logger.exception("Token refresh failed")
+-            return r[str].fail_op("Token refresh", e)
+-
+-    def validate_auth_token(self, token: str) -> p.Result[bool]:
+-        """Validate an OAuth2 authentication token.
+-
+-        Args:
+-            token: Token to validate.
+-
+-        Returns:
+-            Result holding the validation verdict.
+-
+-        """
+-        try:
+-            if not self._authenticator:
+-                return r[bool].fail("Authenticator not initialized")
+-            validate_fn = getattr(self._authenticator, "validate_token", None)
+-            if not callable(validate_fn):
+-                return r[bool].fail("Authenticator has no validate_token")
+-            valid = validate_fn(token)
+-            return r[bool].ok(bool(valid))
+-        except c.EXC_NETWORK_TYPE as e:
+-            self.logger.exception("Token validation failed")
+-            return r[bool].fail_op("Token validation", e)
+-
+-
+-__all__: list[str] = ["FlextOracleOicAuth"]
+diff --git a/src/flext_oracle_oic/services/facade.py b/src/flext_oracle_oic/services/facade.py
+index 73e94de..b487d32 100644
+--- a/src/flext_oracle_oic/services/facade.py
++++ b/src/flext_oracle_oic/services/facade.py
+@@ -1,8 +1,7 @@
+ """FLEXT Oracle OIC Service - MRO Composition Facade.
+ 
+ Service facade composing all domain mixins via MRO inheritance. Each mixin
+-encapsulates a single concern (CRUD, lifecycle, patterns, orchestration,
+-monitoring, auth).
++encapsulates a single concern (CRUD, lifecycle).
+ 
+ Copyright (c) 2025 FLEXT Team. All rights reserved.
+ SPDX-License-Identifier: MIT
+@@ -13,18 +12,12 @@ from __future__ import annotations
+ 
+ from flext_oracle_oic import FlextOracleOicServiceBase
+ from flext_oracle_oic.services import (
+-    FlextOracleOicAuth,
+     FlextOracleOicIntegrationCrud,
+     FlextOracleOicIntegrationLifecycle,
+-    FlextOracleOicMonitoring,
+-    FlextOracleOicOrchestration,
+ )
+ 
+ 
+ class FlextOracleOicService(
+-    FlextOracleOicAuth,
+-    FlextOracleOicMonitoring,
+-    FlextOracleOicOrchestration,
+     FlextOracleOicIntegrationLifecycle,
+     FlextOracleOicIntegrationCrud,
+     FlextOracleOicServiceBase,
+@@ -32,11 +25,8 @@ class FlextOracleOicService(
+     """Unified Oracle OIC Service - MRO Composition Facade.
+ 
+     Composes all Oracle OIC functionality via mixin inheritance:
+-    - FlextOracleOicIntegrationCrud: create, get, update, delete, deploy, list
+-    - FlextOracleOicIntegrationLifecycle: activate, deactivate, test_connection
+-    - FlextOracleOicOrchestration: app-driven, scheduled, file transfer
+-    - FlextOracleOicMonitoring: health status, performance metrics
+-    - FlextOracleOicAuth: token refresh, token validation
++    - FlextOracleOicIntegrationCrud: get, delete, list
++    - FlextOracleOicIntegrationLifecycle: activate, deactivate, run now, test
+     - FlextOracleOicServiceBase: client management, value normalization, settings
+     """
+ 
+diff --git a/src/flext_oracle_oic/services/integration_crud.py b/src/flext_oracle_oic/services/integration_crud.py
+index 93fd2b0..f51e415 100644
+--- a/src/flext_oracle_oic/services/integration_crud.py
++++ b/src/flext_oracle_oic/services/integration_crud.py
+@@ -1,4 +1,4 @@
+-"""FLEXT Oracle OIC Integration CRUD - Create, Read, Update, Delete operations.
++"""FLEXT Oracle OIC Integrations and Connections - Read and delete operations.
+ 
+ Mixin providing integration CRUD operations for the FlextOracleOicService facade.
+ 
+@@ -11,15 +11,7 @@ from __future__ import annotations
+ 
+ from collections.abc import MutableSequence, Sequence
+ 
+-from flext_oracle_oic import (
+-    FlextOracleOicClient,
+-    FlextOracleOicServiceBase,
+-    c,
+-    m,
+-    p,
+-    r,
+-    t,
+-)
++from flext_oracle_oic import FlextOracleOicClient, FlextOracleOicServiceBase, c, m, p, r
+ 
+ 
+ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+@@ -38,54 +30,6 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+             return r[FlextOracleOicClient].fail(error_msg)
+         return client_result
+ 
+-    def _create_integration_impl(
+-        self,
+-        integration_data: t.JsonMapping,
+-    ) -> p.Result[p.OracleOic.OICIntegrationInfo]:
+-        """Core implementation for create_integration.
+-
+-        Args:
+-            integration_data: Integration configuration data.
+-
+-        Returns:
+-            Result wrapping the created integration information.
+-
+-        """
+-        client_result = self._get_client_or_fail()
+-        if client_result.failure:
+-            return r[p.OracleOic.OICIntegrationInfo].from_failure(client_result)
+-        client = client_result.value
+-        created_result = client.create_integration(integration_data)
+-        if created_result.failure:
+-            error_msg = created_result.error or "Failed to create integration"
+-            return r[p.OracleOic.OICIntegrationInfo].fail(error_msg)
+-        created_data = created_result.value
+-        integration = self._build_integration_info(
+-            created_data,
+-            fallback_id="",
+-            default_status=c.OracleOic.Integration.Status.DRAFT,
+-        )
+-        return r[p.OracleOic.OICIntegrationInfo].ok(integration)
+-
+-    def create_integration(
+-        self,
+-        integration_data: t.JsonMapping,
+-    ) -> p.Result[p.OracleOic.OICIntegrationInfo]:
+-        """Create a new Oracle OIC integration.
+-
+-        Args:
+-            integration_data: Integration configuration data.
+-
+-        Returns:
+-            Result wrapping the created integration information.
+-
+-        """
+-        try:
+-            return self._create_integration_impl(integration_data)
+-        except c.EXC_NETWORK_TYPE as e:
+-            self.logger.exception("Failed to create integration")
+-            return r[p.OracleOic.OICIntegrationInfo].fail_op("Integration creation", e)
+-
+     def _fetch_integration_impl(
+         self,
+         integration_id: str,
+@@ -103,21 +47,13 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+         if client_result.failure:
+             return r[p.OracleOic.OICIntegrationInfo].from_failure(client_result)
+         client = client_result.value
+-        integrations_result = client.fetch_integrations()
+-        if integrations_result.failure:
+-            error_msg = integrations_result.error or "Failed to get integrations"
+-            return r[p.OracleOic.OICIntegrationInfo].fail(error_msg)
+-        integrations_list = integrations_result.value
+-        integration_data = next(
+-            (item for item in integrations_list if item.get("id") == integration_id),
+-            None,
++        integration_result = client.request_integration(
++            c.OracleOic.API.Method.GET, integration_id
+         )
+-        if not integration_data:
+-            return r[p.OracleOic.OICIntegrationInfo].fail(
+-                f"Integration {integration_id} not found",
+-            )
++        if integration_result.failure:
++            return r[p.OracleOic.OICIntegrationInfo].from_failure(integration_result)
+         integration = self._build_integration_info(
+-            integration_data,
++            integration_result.value,
+             fallback_id=integration_id,
+             default_status=c.OracleOic.Connection.Status.UNKNOWN,
+         )
+@@ -142,58 +78,6 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+             self.logger.exception("Failed to get integration %s", integration_id)
+             return r[p.OracleOic.OICIntegrationInfo].fail_op("Integration retrieval", e)
+ 
+-    def _update_integration_impl(
+-        self,
+-        integration_id: str,
+-        integration_data: t.JsonMapping,
+-    ) -> p.Result[p.OracleOic.OICIntegrationInfo]:
+-        """Core implementation for update_integration.
+-
+-        Args:
+-            integration_id: Identifier of the integration to update.
+-            integration_data: Updated integration configuration.
+-
+-        Returns:
+-            Result wrapping the updated integration information.
+-
+-        """
+-        client_result = self._get_client_or_fail()
+-        if client_result.failure:
+-            return r[p.OracleOic.OICIntegrationInfo].from_failure(client_result)
+-        client = client_result.value
+-        updated_result = client.update_integration(integration_id, integration_data)
+-        if updated_result.failure:
+-            error_msg = updated_result.error or "Failed to update integration"
+-            return r[p.OracleOic.OICIntegrationInfo].fail(error_msg)
+-        updated_data = updated_result.value
+-        integration = self._build_integration_info(
+-            updated_data,
+-            fallback_id=integration_id,
+-            default_status=c.OracleOic.Connection.Status.UNKNOWN,
+-        )
+-        return r[p.OracleOic.OICIntegrationInfo].ok(integration)
+-
+-    def update_integration(
+-        self,
+-        integration_id: str,
+-        integration_data: t.JsonMapping,
+-    ) -> p.Result[p.OracleOic.OICIntegrationInfo]:
+-        """Update an existing Oracle OIC integration.
+-
+-        Args:
+-            integration_id: The integration identifier.
+-            integration_data: Updated integration configuration.
+-
+-        Returns:
+-            Result wrapping the updated integration information.
+-
+-        """
+-        try:
+-            return self._update_integration_impl(integration_id, integration_data)
+-        except c.EXC_NETWORK_TYPE as e:
+-            self.logger.exception("Failed to update integration %s", integration_id)
+-            return r[p.OracleOic.OICIntegrationInfo].fail_op("Integration update", e)
+-
+     def _delete_integration_impl(self, integration_id: str) -> p.Result[bool]:
+         """Core implementation for delete_integration.
+ 
+@@ -208,7 +92,9 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+         if client_result.failure:
+             return r[bool].from_failure(client_result)
+         client = client_result.value
+-        delete_result = client.make_request("DELETE", f"/integrations/{integration_id}")
++        delete_result = client.request_integration(
++            c.OracleOic.API.Method.DELETE, integration_id
++        )
+         if delete_result.failure:
+             error_msg = delete_result.error or "Failed to delete integration"
+             return r[bool].fail(error_msg)
+@@ -230,59 +116,11 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+             self.logger.exception("Failed to delete integration %s", integration_id)
+             return r[bool].fail_op("Integration deletion", e)
+ 
+-    def _deploy_integration_impl(
+-        self,
+-        integration_data: t.JsonMapping,
+-    ) -> p.Result[str]:
+-        """Core implementation for deploy_integration.
+-
+-        Args:
+-            integration_data: Integration configuration data.
+-
+-        Returns:
+-            Result wrapping the identifier of the deployed integration.
+-
+-        """
+-        client_result = self._get_client_or_fail()
+-        if client_result.failure:
+-            return r[str].from_failure(client_result)
+-        client = client_result.value
+-        created_result = client.create_integration(integration_data)
+-        if created_result.failure:
+-            return r[str].from_failure(created_result)
+-        created_data = created_result.value
+-        integration_id = str(created_data.get("id", ""))
+-        if not integration_id:
+-            return r[str].fail("No integration ID returned")
+-        self.logger.info("Integration deployed successfully: %s", integration_id)
+-        return r[str].ok(integration_id)
+-
+-    def deploy_integration(self, integration_data: t.JsonMapping) -> p.Result[str]:
+-        """Deploy an integration to Oracle OIC.
+-
+-        Args:
+-            integration_data: Integration configuration data.
+-
+-        Returns:
+-            Result wrapping the deployed integration ID.
+-
+-        """
+-        try:
+-            return self._deploy_integration_impl(integration_data)
+-        except c.EXC_NETWORK_TYPE as e:
+-            self.logger.exception("Failed to deploy integration")
+-            return r[str].fail_op("Integration deployment", e)
+-
+     def _list_connections_impl(
+         self,
+-        type_filter: Sequence[str] | None,
+     ) -> p.Result[Sequence[p.OracleOic.OICConnectionInfo]]:
+         """Core implementation for list_connections.
+ 
+-        Args:
+-            type_filter: Adapter types to filter on; all connections when
+-                omitted.
+-
+         Returns:
+             Result wrapping the connection information list.
+ 
+@@ -294,7 +132,6 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+             )
+         client = client_result.value
+         connections_result = client.fetch_connections(
+-            type_filter=type_filter,
+             page_size=c.DEFAULT_PAGE_SIZE,
+         )
+         if connections_result.failure:
+@@ -319,20 +156,15 @@ class FlextOracleOicIntegrationCrud(FlextOracleOicServiceBase):
+ 
+     def list_connections(
+         self,
+-        type_filter: Sequence[str] | None = None,
+     ) -> p.Result[Sequence[p.OracleOic.OICConnectionInfo]]:
+         """List Oracle OIC connections.
+ 
+-        Args:
+-            type_filter: Adapter types to filter on; all connections when
+-                omitted.
+-
+         Returns:
+             Result wrapping the connection information list.
+ 
+         """
+         try:
+-            return self._list_connections_impl(type_filter=type_filter)
++            return self._list_connections_impl()
+         except c.EXC_NETWORK_TYPE as e:
+             self.logger.exception("Failed to list connections")
+             return r[Sequence[p.OracleOic.OICConnectionInfo]].fail_op(
+diff --git a/src/flext_oracle_oic/services/integration_lifecycle.py b/src/flext_oracle_oic/services/integration_lifecycle.py
+index 2b19d1e..57dd7cc 100644
+--- a/src/flext_oracle_oic/services/integration_lifecycle.py
++++ b/src/flext_oracle_oic/services/integration_lifecycle.py
+@@ -1,4 +1,4 @@
+-"""FLEXT Oracle OIC Integration Lifecycle - Activate/Deactivate operations.
++"""FLEXT Oracle OIC Integration Lifecycle - Activation and scheduled runs.
+ 
+ Mixin providing integration lifecycle management for the FlextOracleOicService facade.
+ 
+@@ -9,7 +9,7 @@ SPDX-License-Identifier: MIT
+ 
+ from __future__ import annotations
+ 
+-from flext_oracle_oic import FlextOracleOicServiceBase, c, p, r
++from flext_oracle_oic import FlextOracleOicServiceBase, c, p, r, t
+ 
+ 
+ class FlextOracleOicIntegrationLifecycle(FlextOracleOicServiceBase):
+@@ -25,7 +25,9 @@ class FlextOracleOicIntegrationLifecycle(FlextOracleOicServiceBase):
+             Result indicating success or failure.
+ 
+         """
+-        return self._integration_action(integration_id, "activate", "activation")
++        return self._change_status(
++            integration_id, c.OracleOic.Integration.Status.ACTIVATED
++        )
+ 
+     def deactivate_integration(self, integration_id: str) -> p.Result[bool]:
+         """Deactivate an Oracle OIC integration.
+@@ -37,41 +39,64 @@ class FlextOracleOicIntegrationLifecycle(FlextOracleOicServiceBase):
+             Result indicating success or failure.
+ 
+         """
+-        return self._integration_action(integration_id, "deactivate", "deactivation")
++        return self._change_status(
++            integration_id, c.OracleOic.Integration.Status.CONFIGURED
++        )
+ 
+-    def _integration_action(
+-        self,
+-        integration_id: str,
+-        action: str,
+-        operation: str,
++    def _change_status(
++        self, integration_id: str, status: c.OracleOic.Integration.Status
+     ) -> p.Result[bool]:
+-        """POST one lifecycle action for an integration, translating network errors.
++        """Ask the service to move one integration to ``status``.
++
++        Oracle publishes the operation as ``POST`` with the ``PATCH`` override.
+ 
+         Args:
+             integration_id: Identifier of the integration.
+-            action: Lifecycle endpoint suffix (``activate`` or ``deactivate``).
+-            operation: Operation noun used in the failure report.
++            status: Status that the integration must reach.
+ 
+         Returns:
+-            Result holding ``True`` when the action request succeeds.
++            Result holding ``True`` when the service accepts the change.
+ 
+         """
+-        try:
+-            client_result = self._get_client()
+-            if client_result.failure:
+-                error_msg = client_result.error or "Client initialization failed"
+-                return r[bool].fail(error_msg)
+-            action_result = client_result.value.make_request(
+-                "POST",
+-                f"/integrations/{integration_id}/{action}",
++        return (
++            self
++            ._get_client()
++            .flat_map(
++                lambda client: client.request_integration(
++                    c.OracleOic.API.Method.POST,
++                    integration_id,
++                    json={"status": status.value},
++                    headers={
++                        c.OracleOic.API.HEADER_METHOD_OVERRIDE: (
++                            c.OracleOic.API.Method.PATCH.value
++                        )
++                    },
++                )
+             )
+-        except c.EXC_NETWORK_TYPE as e:
+-            self.logger.exception("Failed to %s integration %s", action, integration_id)
+-            return r[bool].fail_op(f"Integration {operation}", e)
+-        if action_result.failure:
+-            error_msg = action_result.error or f"Failed to {action} integration"
+-            return r[bool].fail(error_msg)
+-        return r[bool].ok(value=True)
++            .map(lambda _answer: True)
++        )
++
++    def execute_scheduled_orchestration(
++        self, integration_id: str, schedule_config: t.JsonMapping
++    ) -> p.Result[t.JsonMapping]:
++        """Run a scheduled integration now.
++
++        Args:
++            integration_id: Identifier of the scheduled integration.
++            schedule_config: Fields of the schedule job, such as ``parameters``.
++
++        Returns:
++            Result wrapping the answer of the service.
++
++        """
++        return self._get_client().flat_map(
++            lambda client: client.request_integration(
++                c.OracleOic.API.Method.POST,
++                integration_id,
++                "/schedule/jobs",
++                json={**schedule_config, "action": "NOW"},
++            )
++        )
+ 
+     def test_connection(self) -> p.Result[bool]:
+         """Test the connection to the Oracle OIC instance.
+diff --git a/src/flext_oracle_oic/services/monitoring.py b/src/flext_oracle_oic/services/monitoring.py
+deleted file mode 100644
+index d262804..0000000
+--- a/src/flext_oracle_oic/services/monitoring.py
++++ /dev/null
+@@ -1,276 +0,0 @@
+-"""FLEXT Oracle OIC Monitoring - Health checks and performance metrics.
+-
+-Mixin providing monitoring operations for the FlextOracleOicService facade.
+-
+-Copyright (c) 2025 FLEXT Team. All rights reserved.
+-SPDX-License-Identifier: MIT
+-
+-"""
+-
+-from __future__ import annotations
+-
+-import asyncio
+-from collections.abc import Mapping
+-
+-from flext_oracle_oic import FlextOracleOicServiceBase, c, p, r, t, u
+-
+-
+-class FlextOracleOicMonitoring(FlextOracleOicServiceBase):
+-    """Mixin providing monitoring operations for FlextOracleOicService facade."""
+-
+-    def fetch_health_status(self) -> p.Result[t.JsonMapping]:
+-        """Fetch the Oracle OIC health status.
+-
+-        Returns:
+-            Result wrapping the validated health status information.
+-
+-        """
+-        try:
+-            health_data = self._fetch_health_status_data()
+-            return self._validate_health_status_data(health_data)
+-        except c.EXC_NETWORK_TYPE as e:
+-            self.logger.exception("Health check failed")
+-            return self._exception_health_status(e)
+-
+-    def _read_instance(self, path: str) -> p.Result[p.Api.HttpResponse]:
+-        """Read one monitoring path of the instance with the client credential.
+-
+-        Args:
+-            path: Absolute path under the instance URL, outside the versioned API.
+-
+-        Returns:
+-            The response of any status, or the configuration or transport failure.
+-
+-        """
+-        url = f"{self.oic_settings.OracleOic.base_url.rstrip('/')}{path}"
+-        return self._get_client().flat_map(
+-            lambda client: client.request(c.OracleOic.API.Method.GET, url)
+-        )
+-
+-    @staticmethod
+-    def _component_statuses(status: str) -> t.JsonMapping:
+-        """Build the canonical monitoring component status payload.
+-
+-        Args:
+-            status: Status value assigned to every monitored component.
+-
+-        Returns:
+-            Mapping of component name to its status payload.
+-
+-        """
+-        return u.json_mapping_adapter().validate_python({
+-            c.OracleOic.Monitoring.COMPONENT_DATABASE: {"status": status},
+-            c.OracleOic.Monitoring.COMPONENT_MESSAGING: {"status": status},
+-            c.OracleOic.Monitoring.COMPONENT_INTEGRATION_ENGINE: {"status": status},
+-        })
+-
+-    def _fetch_health_status_data(self) -> t.JsonMapping:
+-        """Fetch the health status payload without exception translation.
+-
+-        Returns:
+-            Health status payload; degraded payloads carry an ``error`` entry.
+-
+-        """
+-        if not self.oic_settings.OracleOic.enable_monitoring:
+-            return u.json_mapping_adapter().validate_python({
+-                "status": c.OracleOic.Monitoring.HealthStatus.HEALTHY.value,
+-                "components": self._component_statuses(
+-                    c.OracleOic.Monitoring.ComponentStatus.HEALTHY.value,
+-                ),
+-                "timestamp": asyncio.get_event_loop().time(),
+-            })
+-        response_result = self._read_instance(c.OracleOic.API.ENDPOINT_HEALTH)
+-        if response_result.failure:
+-            return u.json_mapping_adapter().validate_python({
+-                "status": c.OracleOic.Monitoring.HealthStatus.ERROR.value,
+-                "components": self._component_statuses(
+-                    c.OracleOic.Monitoring.ComponentStatus.UNKNOWN.value,
+-                ),
+-                "error": f"Request failed: {response_result.error}",
+-            })
+-        response = response_result.value
+-        if response.status_code != c.OracleOic.API.HTTP_STATUS_OK:
+-            return u.json_mapping_adapter().validate_python({
+-                "status": c.OracleOic.Monitoring.HealthStatus.UNHEALTHY.value,
+-                "components": self._component_statuses(
+-                    c.OracleOic.Monitoring.ComponentStatus.UNKNOWN.value,
+-                ),
+-                "error": f"HTTP {response.status_code}",
+-            })
+-        base_health: t.JsonMapping = (
+-            {k: self._to_general_value(v) for k, v in response.body.items()}
+-            if isinstance(response.body, Mapping)
+-            else {"raw": self._to_general_value(response.body)}
+-        )
+-        return u.json_mapping_adapter().validate_python({
+-            **base_health,
+-            "status": c.OracleOic.Monitoring.HealthStatus.HEALTHY.value,
+-            "components": self._component_statuses(
+-                c.OracleOic.Monitoring.ComponentStatus.HEALTHY.value,
+-            ),
+-        })
+-
+-    def _validate_health_status_data(
+-        self,
+-        health_data: t.JsonMapping,
+-    ) -> p.Result[t.JsonMapping]:
+-        """Validate a health status payload.
+-
+-        Args:
+-            health_data: Health status payload to validate.
+-
+-        Returns:
+-            Result wrapping the validated payload, or the original payload
+-            when validation fails.
+-
+-        """
+-        validation_result: p.Result[t.JsonMapping] = u.OracleOic.validate_health_status(
+-            health_data,
+-        )
+-        if validation_result.success:
+-            return validation_result
+-        self.logger.warning(
+-            "Health status validation failed: %s",
+-            validation_result.error,
+-        )
+-        return r[t.JsonMapping].ok(health_data)
+-
+-    def _exception_health_status(self, exc: BaseException) -> p.Result[t.JsonMapping]:
+-        """Build a health status result for a translated exception.
+-
+-        Args:
+-            exc: Exception that triggered the degraded health status.
+-
+-        Returns:
+-            Result wrapping the validated degraded health status payload.
+-
+-        """
+-        error_health = u.json_mapping_adapter().validate_python({
+-            "status": c.OracleOic.Monitoring.HealthStatus.ERROR.value,
+-            "components": self._component_statuses(
+-                c.OracleOic.Monitoring.ComponentStatus.UNKNOWN.value,
+-            ),
+-            "error": str(exc),
+-        })
+-        error_validation_result: p.Result[t.JsonMapping] = (
+-            u.OracleOic.validate_health_status(error_health)
+-        )
+-        return (
+-            error_validation_result
+-            if error_validation_result.success
+-            else r[t.JsonMapping].ok(error_health)
+-        )
+-
+-    def fetch_performance_metrics(self) -> p.Result[t.JsonMapping]:
+-        """Fetch Oracle OIC performance metrics with analysis.
+-
+-        Returns:
+-            Result wrapping the performance metrics, with analysis attached
+-            when available.
+-
+-        """
+-        base_metrics = u.json_mapping_adapter().validate_python({
+-            "active_integrations": 0,
+-            "total_executions": 0,
+-            "success_rate": 0.0,
+-            "average_response_time": 0.0,
+-        })
+-        try:
+-            metrics_data = self._fetch_performance_metrics_data(base_metrics)
+-            metrics_dict = self._metrics_with_analysis(metrics_data)
+-        except c.EXC_NETWORK_TYPE as e:
+-            self.logger.exception("Performance metrics failed")
+-            metrics_dict = self._exception_metrics(base_metrics, e)
+-        return r[t.JsonMapping].ok(metrics_dict)
+-
+-    def _fetch_performance_metrics_data(
+-        self,
+-        base_metrics: t.JsonMapping,
+-    ) -> t.JsonMapping:
+-        """Fetch performance metrics without exception translation.
+-
+-        Args:
+-            base_metrics: Zeroed baseline metrics used when live data is
+-                unavailable.
+-
+-        Returns:
+-            Metrics payload; degraded payloads carry an ``error`` entry.
+-
+-        """
+-        if not self.oic_settings.OracleOic.enable_monitoring:
+-            return u.json_mapping_adapter().validate_python({
+-                **base_metrics,
+-                "timestamp": asyncio.get_event_loop().time(),
+-            })
+-        response_result = self._read_instance("/ic/api/integration/v1/metrics")
+-        if response_result.failure:
+-            return u.json_mapping_adapter().validate_python({
+-                **base_metrics,
+-                "error": f"Request failed: {response_result.error}",
+-            })
+-        response = response_result.value
+-        if response.status_code != c.OracleOic.API.HTTP_STATUS_OK:
+-            return u.json_mapping_adapter().validate_python({
+-                **base_metrics,
+-                "error": f"HTTP {response.status_code}",
+-            })
+-        if isinstance(response.body, Mapping):
+-            return u.json_mapping_adapter().validate_python({
+-                key: self._to_general_value(value)
+-                for key, value in response.body.items()
+-            })
+-        return u.json_mapping_adapter().validate_python({})
+-
+-    def _metrics_with_analysis(
+-        self,
+-        metrics_data: t.JsonMapping,
+-    ) -> t.MutableJsonMapping:
+-        """Normalize performance metrics and attach analysis when available.
+-
+-        Args:
+-            metrics_data: Raw metrics payload to normalize.
+-
+-        Returns:
+-            Mutable mapping of normalized metrics, with analysis attached when
+-            the analysis succeeds.
+-
+-        """
+-        metrics_dict: t.MutableJsonMapping = {}
+-        for key, value in metrics_data.items():
+-            metrics_dict[key] = self._to_general_value(value)
+-        analysis_result: p.Result[t.JsonMapping] = (
+-            u.OracleOic.analyze_performance_metrics(metrics_dict)
+-        )
+-        if analysis_result.success:
+-            metrics_dict["analysis"] = dict(analysis_result.value)
+-        else:
+-            self.logger.warning(
+-                "Performance analysis failed: %s",
+-                analysis_result.error,
+-            )
+-        return metrics_dict
+-
+-    def _exception_metrics(
+-        self,
+-        base_metrics: t.JsonMapping,
+-        exc: BaseException,
+-    ) -> t.MutableJsonMapping:
+-        """Build a performance metrics payload for a translated exception.
+-
+-        Args:
+-            base_metrics: Zeroed baseline metrics used as the payload base.
+-            exc: Exception that triggered the degraded metrics.
+-
+-        Returns:
+-            Mutable mapping of baseline metrics with the error and analysis
+-            attached.
+-
+-        """
+-        error_metrics = u.json_mapping_adapter().validate_python({
+-            **base_metrics,
+-            "error": str(exc),
+-        })
+-        return self._metrics_with_analysis(error_metrics)
+-
+-
+-__all__: list[str] = ["FlextOracleOicMonitoring"]
+diff --git a/src/flext_oracle_oic/services/orchestration.py b/src/flext_oracle_oic/services/orchestration.py
+deleted file mode 100644
+index 3f8c092..0000000
+--- a/src/flext_oracle_oic/services/orchestration.py
++++ /dev/null
+@@ -1,198 +0,0 @@
+-"""FLEXT Oracle OIC Orchestration - App-driven, scheduled, and file transfer patterns.
+-
+-Mixin providing orchestration execution operations for the FlextOracleOicService facade.
+-
+-Copyright (c) 2025 FLEXT Team. All rights reserved.
+-SPDX-License-Identifier: MIT
+-
+-"""
+-
+-from __future__ import annotations
+-
+-from typing import TYPE_CHECKING
+-
+-from flext_oracle_oic import FlextOracleOicServiceBase, c, p, r, t
+-
+-if TYPE_CHECKING:
+-    from collections.abc import Callable
+-
+-    from flext_oracle_oic import FlextOracleOicClient
+-
+-
+-class FlextOracleOicOrchestration(FlextOracleOicServiceBase):
+-    """Mixin providing orchestration execution for FlextOracleOicService facade."""
+-
+-    def execute_app_driven_orchestration(
+-        self,
+-        integration_id: str,
+-        payload: t.JsonMapping,
+-    ) -> p.Result[t.JsonMapping]:
+-        """Execute the app-driven orchestration pattern.
+-
+-        Args:
+-            integration_id: Identifier of the target integration.
+-            payload: Orchestration payload data.
+-
+-        Returns:
+-            Result wrapping the orchestration execution output.
+-
+-        """
+-        try:
+-            return self._execute_app_driven_orchestration(integration_id, payload)
+-        except c.EXC_NETWORK_TYPE as exc:
+-            self.logger.exception(
+-                "App-driven orchestration failed for %s",
+-                integration_id,
+-            )
+-            return r[t.JsonMapping].fail_op("Orchestration execution", exc)
+-
+-    def _execute_app_driven_orchestration(
+-        self,
+-        integration_id: str,
+-        payload: t.JsonMapping,
+-    ) -> p.Result[t.JsonMapping]:
+-        """Execute the app-driven orchestration without exception translation.
+-
+-        Args:
+-            integration_id: Identifier of the target integration.
+-            payload: Orchestration payload data sent to the integration
+-                connections endpoint.
+-
+-        Returns:
+-            Result wrapping the orchestration execution output.
+-
+-        """
+-        client_result = self._get_client()
+-        if client_result.failure:
+-            error_msg = client_result.error or "Client initialization failed"
+-            return r[t.JsonMapping].fail(error_msg)
+-        client = client_result.value
+-        endpoint = f"/integrations/{integration_id}/connections"
+-        payload_dict = {
+-            key: self._to_general_value(value) for key, value in payload.items()
+-        }
+-        orchestration_result = client.make_request("POST", endpoint, json=payload_dict)
+-        if orchestration_result.failure:
+-            return r[t.JsonMapping].from_failure(orchestration_result)
+-        return r[t.JsonMapping].ok(orchestration_result.value)
+-
+-    def execute_file_transfer(
+-        self,
+-        integration_id: str,
+-        file_config: t.JsonMapping,
+-    ) -> p.Result[t.JsonMapping]:
+-        """Execute the file transfer pattern.
+-
+-        Args:
+-            integration_id: Identifier of the target integration.
+-            file_config: File transfer configuration.
+-
+-        Returns:
+-            Result wrapping the file transfer execution output.
+-
+-        """
+-        return self._execute_integration_operation(
+-            integration_id=integration_id,
+-            operation_config=file_config,
+-            operation=self._run_file_transfer,
+-            log_message="File transfer failed for %s",
+-            error_message="File transfer failed",
+-        )
+-
+-    def execute_scheduled_orchestration(
+-        self,
+-        integration_id: str,
+-        schedule_config: t.JsonMapping,
+-    ) -> p.Result[t.JsonMapping]:
+-        """Execute the scheduled orchestration pattern.
+-
+-        Args:
+-            integration_id: Identifier of the target integration.
+-            schedule_config: Schedule configuration.
+-
+-        Returns:
+-            Result wrapping the scheduled orchestration execution output.
+-
+-        """
+-        return self._execute_integration_operation(
+-            integration_id=integration_id,
+-            operation_config=schedule_config,
+-            operation=self._run_scheduled_orchestration,
+-            log_message="Scheduled orchestration failed for %s",
+-            error_message="Scheduled orchestration failed",
+-        )
+-
+-    @staticmethod
+-    def _run_file_transfer(
+-        client: FlextOracleOicClient,
+-        integration_id: str,
+-        operation_config: t.JsonMapping,
+-    ) -> t.JsonMapping:
+-        """Run the file transfer operation against the given client.
+-
+-        Args:
+-            client: OIC client used to perform the transfer.
+-            integration_id: Identifier of the target integration.
+-            operation_config: File transfer configuration.
+-
+-        Returns:
+-            The OIC response payload for the file transfer request.
+-
+-        """
+-        return client.execute_file_transfer(integration_id, operation_config)
+-
+-    @staticmethod
+-    def _run_scheduled_orchestration(
+-        client: FlextOracleOicClient,
+-        integration_id: str,
+-        operation_config: t.JsonMapping,
+-    ) -> t.JsonMapping:
+-        """Run the scheduled orchestration operation against the given client.
+-
+-        Args:
+-            client: OIC client used to perform the orchestration.
+-            integration_id: Identifier of the target integration.
+-            operation_config: Schedule configuration.
+-
+-        Returns:
+-            The OIC response payload for the schedule request.
+-
+-        """
+-        return client.execute_scheduled_orchestration(integration_id, operation_config)
+-
+-    def _execute_integration_operation(
+-        self,
+-        integration_id: str,
+-        operation_config: t.JsonMapping,
+-        operation: Callable[[FlextOracleOicClient, str, t.JsonMapping], t.JsonMapping],
+-        log_message: str,
+-        error_message: str,
+-    ) -> p.Result[t.JsonMapping]:
+-        """Execute an integration operation, translating network exceptions.
+-
+-        Args:
+-            integration_id: Identifier of the target integration.
+-            operation_config: Configuration payload passed to the operation.
+-            operation: Callable that performs the operation against the client.
+-            log_message: Message template logged when the operation raises.
+-            error_message: Prefix used in the failure result message.
+-
+-        Returns:
+-            Result wrapping the operation output, or a failure result when the
+-            client is unavailable or the operation raises.
+-
+-        """
+-        try:
+-            client_result = self._get_client()
+-            if client_result.failure:
+-                error_msg = client_result.error or "Client initialization failed"
+-                return r[t.JsonMapping].fail(error_msg)
+-            client = client_result.value
+-            result = operation(client, integration_id, operation_config)
+-            return r[t.JsonMapping].ok(result)
+-        except c.EXC_NETWORK_TYPE as exc:
+-            self.logger.exception(log_message, integration_id)
+-            return r[t.JsonMapping].fail(f"{error_message}: {exc!s}")
+-
+-
+-__all__: list[str] = ["FlextOracleOicOrchestration"]
+diff --git a/tests/unit/test_basic.py b/tests/unit/test_basic.py
+index 39633d5..c9d79f5 100644
+--- a/tests/unit/test_basic.py
++++ b/tests/unit/test_basic.py
+@@ -32,7 +32,6 @@ class TestsFlextOracleOicBasic:
+         tm.that(ns.base_url, eq=c.OracleOic.DEFAULT_BASE_URL)
+         tm.that(ns.api_version, eq=c.OracleOic.DEFAULT_API_VERSION)
+         tm.that(ns.request_timeout, eq=c.DEFAULT_TIMEOUT_SECONDS)
+-        tm.that(ns.max_retries, eq=c.MAX_RETRY_ATTEMPTS)
+         tm.ok(ns.verify_ssl)
+ 
+     @staticmethod
+@@ -150,7 +149,6 @@ class TestsFlextOracleOicBasic:
+ 
+         tm.that(conn.base_url, eq="https://test.integration.ocp.oraclecloud.com")
+         tm.that(conn.request_timeout, eq=30)
+-        tm.that(conn.max_retries, eq=3)
+         tm.ok(conn.verify_ssl)
+ 
+     @staticmethod
+diff --git a/tests/unit/test_config.py b/tests/unit/test_config.py
+index 84d1a5d..00d942b 100644
+--- a/tests/unit/test_config.py
++++ b/tests/unit/test_config.py
+@@ -30,12 +30,8 @@ class TestsFlextOracleOicConfig:
+         tm.that(ns.base_url, eq=c.OracleOic.DEFAULT_BASE_URL)
+         tm.that(ns.api_version, eq=c.OracleOic.OICApiVersion.V1)
+         tm.that(ns.request_timeout, eq=c.DEFAULT_TIMEOUT_SECONDS)
+-        tm.that(ns.max_retries, eq=c.MAX_RETRY_ATTEMPTS)
+         tm.ok(ns.use_ssl)
+         tm.ok(ns.verify_ssl)
+-        tm.ok(ns.enable_monitoring)
+-        tm.ok(ns.enable_enterprise_patterns)
+-        tm.ok(ns.enable_orchestration)
+         tm.that(ns.oauth_client_id, eq="")
+         tm.that(ns.oauth_client_secret, eq="")
+         tm.that(ns.oauth_token_url, eq=(f"{c.OracleOic.DEFAULT_BASE_URL}/oauth/token"))
+@@ -50,7 +46,6 @@ class TestsFlextOracleOicConfig:
+                 "base_url": "https://custom.integration.ocp.oraclecloud.com",
+                 "api_version": "v2",
+                 "request_timeout": 60,
+-                "max_retries": 5,
+                 "use_ssl": False,
+                 "verify_ssl": False,
+             },
+@@ -59,7 +54,6 @@ class TestsFlextOracleOicConfig:
+         tm.that(ns.base_url, eq="https://custom.integration.ocp.oraclecloud.com")
+         tm.that(ns.api_version, eq=c.OracleOic.OICApiVersion.V2)
+         tm.that(ns.request_timeout, eq=60)
+-        tm.that(ns.max_retries, eq=5)
+         tm.fail(ns.use_ssl)
+         tm.fail(ns.verify_ssl)
+ 
+@@ -83,22 +77,6 @@ class TestsFlextOracleOicConfig:
+         tm.that(ns.oauth_client_aud, eq="custom_audience")
+         tm.that(ns.oauth_scope, eq="custom_scope")
+ 
+-    @staticmethod
+-    @FlextInfraTestRunner.nodes.mark.parametrize("enabled", [True, False])
+-    def test_feature_flags_reflect_input(*, enabled: bool) -> None:
+-        """Extension feature flags reflect exactly the supplied booleans."""
+-        ns = FlextOracleOicSettings.model_validate({
+-            "OracleOic": {
+-                "enable_monitoring": enabled,
+-                "enable_enterprise_patterns": enabled,
+-                "enable_orchestration": enabled,
+-            },
+-        }).OracleOic
+-
+-        tm.that(ns.enable_monitoring is enabled, truth=True)
+-        tm.that(ns.enable_enterprise_patterns is enabled, truth=True)
+-        tm.that(ns.enable_orchestration is enabled, truth=True)
+-
+     @staticmethod
+     def test_domain_auth_config_masks_secret_but_settings_do_not() -> None:
+         """SecretStr masking lives at the domain boundary, not in settings."""
+@@ -136,8 +114,6 @@ class TestsFlextOracleOicConfig:
+         [
+             ("request_timeout", 0),
+             ("request_timeout", -1),
+-            ("max_retries", -1),
+-            ("max_retries", 100),
+         ],
+     )
+     def test_domain_boundary_rejects_out_of_range_values(
+@@ -210,7 +186,6 @@ class TestsFlextOracleOicConfig:
+             "api": {"page_size": page_size},
+             "integration": {},
+             "validation": {},
+-            "monitoring": {},
+         }
+         payload: t.JsonDict = {"OracleOic": supplied}
+         tm.ok(
+@@ -247,7 +222,7 @@ class TestsFlextOracleOicConfig:
+ 
+     @staticmethod
+     @FlextInfraTestRunner.nodes.mark.parametrize(
+-        "domain", ["api", "integration", "validation", "monitoring"]
++        "domain", ["api", "integration", "validation"]
+     )
+     def test_business_namespace_rejects_invalid_domain_at_load(
+         tmp_path: Path,
+diff --git a/tests/unit/test_ext_client.py b/tests/unit/test_ext_client.py
+index 28aa242..c143d09 100644
+--- a/tests/unit/test_ext_client.py
++++ b/tests/unit/test_ext_client.py
+@@ -99,14 +99,25 @@ class TestsFlextOracleOicExtClient:
+             )
+             tm.ok(client.fetch_packages(), eq=[{"id": "one"}])
+             tm.ok(client.fetch_lookups(), eq=[{"id": "one"}])
++            tm.ok(client.fetch_connections(), eq=[{"id": "one"}])
++            tm.ok(
++                client.fetch_integrations(c.OracleOic.Integration.Status.CONFIGURED),
++                eq=[{"id": "one"}],
++            )
+         tm.that(
+             [request[1].partition("?")[0] for request in seen],
+             eq=[
+                 "/oauth/token",
+                 "/ic/api/integration/v1/packages",
+                 "/ic/api/integration/v1/lookups",
++                "/ic/api/integration/v1/connections",
++                "/ic/api/integration/v1/integrations",
+             ],
+         )
++        tm.that(
++            parse_qs(seen[-1][1].partition("?")[2])["q"], eq=["{status: 'CONFIGURED'}"]
++        )
++        tm.that(seen[-2][1], lacks="q=")
+ 
+     @staticmethod
+     @FlextInfraTestRunner.nodes.mark.parametrize(
+diff --git a/tests/unit/test_ext_services.py b/tests/unit/test_ext_services.py
+index 80a87f0..8bce31a 100644
+--- a/tests/unit/test_ext_services.py
++++ b/tests/unit/test_ext_services.py
+@@ -27,7 +27,6 @@ type _OperationResult = (
+     | p.Result[p.OracleOic.OICIntegrationInfo]
+     | p.Result[Sequence[p.OracleOic.OICConnectionInfo]]
+     | p.Result[bool]
+-    | p.Result[str]
+ )
+ """Union of every fallible service-operation result the contract invokes."""
+ 
+@@ -45,11 +44,8 @@ def _invoke_unconfigured_operation(
+     operations: Mapping[str, Callable[[], _OperationResult]] = {
+         "execute": svc.execute,
+         "list_integrations": svc.list_integrations,
+-        "create_integration": lambda: svc.create_integration({}),
+         "fetch_integration": lambda: svc.fetch_integration("int-1"),
+-        "update_integration": lambda: svc.update_integration("int-1", {}),
+         "delete_integration": lambda: svc.delete_integration("int-1"),
+-        "deploy_integration": lambda: svc.deploy_integration({}),
+         "list_connections": svc.list_connections,
+         "activate_integration": lambda: svc.activate_integration("int-1"),
+         "deactivate_integration": lambda: svc.deactivate_integration("int-1"),
+@@ -118,11 +114,8 @@ class TestsFlextOracleOicExtServices:
+         [
+             "execute",
+             "list_integrations",
+-            "create_integration",
+             "fetch_integration",
+-            "update_integration",
+             "delete_integration",
+-            "deploy_integration",
+             "list_connections",
+             "activate_integration",
+             "deactivate_integration",
+@@ -148,32 +141,6 @@ class TestsFlextOracleOicExtServices:
+             eq=unconfigured_service.list_integrations().error,
+         )
+ 
+-    # -- authentication contract (independent of settings/network) ------------
+-
+-    @staticmethod
+-    def test_refresh_auth_token_reports_missing_authenticator(
+-        unconfigured_service: FlextOracleOicApi,
+-    ) -> None:
+-        """Token refresh fails with an explicit missing-authenticator error."""
+-        result = unconfigured_service.refresh_auth_token()
+-
+-        tm.fail(result)
+-        tm.that(result.error, eq="Authenticator not initialized")
+-
+-    @staticmethod
+-    @FlextInfraTestRunner.nodes.mark.parametrize(
+-        "token", ["", "some-token", "expired.jwt.value"]
+-    )
+-    def test_validate_auth_token_reports_missing_authenticator(
+-        unconfigured_service: FlextOracleOicApi,
+-        token: str,
+-    ) -> None:
+-        """Token validation fails identically regardless of the token value."""
+-        result = unconfigured_service.validate_auth_token(token)
+-
+-        tm.fail(result)
+-        tm.that(result.error, eq="Authenticator not initialized")
+-
+     # -- business-rule validation contract ------------------------------------
+ 
+     @staticmethod
+diff --git a/tests/unit/test_extension.py b/tests/unit/test_extension.py
+index 275fbb3..32edc99 100644
+--- a/tests/unit/test_extension.py
++++ b/tests/unit/test_extension.py
+@@ -12,7 +12,9 @@ SPDX-License-Identifier: MIT
+ from __future__ import annotations
+ 
+ import base64
+-from collections.abc import Callable, Generator, Sequence
++from collections.abc import Callable, Generator, Mapping, Sequence
++from contextlib import contextmanager
++from functools import partial
+ 
+ from flext_infra import FlextInfraTestRunner
+ 
+@@ -27,8 +29,6 @@ _CLIENT_OPERATIONS: Sequence[Callable[[FlextOracleOicApi], p.Result[None]]] = [
+     lambda api: api.test_connection().map(lambda _: None),
+     lambda api: api.list_integrations().map(lambda _: None),
+     lambda api: api.execute().map(lambda _: None),
+-    lambda api: api.refresh_auth_token().map(lambda _: None),
+-    lambda api: api.validate_auth_token("some-token").map(lambda _: None),
+     lambda api: api.activate_integration("int-1").map(lambda _: None),
+     lambda api: api.deactivate_integration("int-1").map(lambda _: None),
+ ]
+@@ -68,39 +68,33 @@ class TestsFlextOracleOicExtension:
+         """
+         return FlextOracleOicApi(settings)
+ 
+-    @FlextInfraTestRunner.nodes.fixture
+     @staticmethod
+-    def monitoring_api(
++    @contextmanager
++    def _bound_api(
+         settings: FlextOracleOicSettings,
+-    ) -> Generator[
+-        tuple[FlextOracleOicApi, list[tuple[str, str, str | None, str | None, bytes]]]
+-    ]:
+-        """Keep monitoring active against the isolated loopback peer.
++        payload: t.JsonMapping,
++        seen: list[tuple[str, str, str | None, str | None, bytes]],
++    ) -> Generator[FlextOracleOicApi]:
++        """Bind the facade to an isolated loopback peer.
+ 
+         Yields:
+-            The facade bound to the local server, and the requests it receives.
++            The facade; ``seen`` collects the requests that the peer receives.
+ 
+         """
+-        basic = base64.b64encode(b"client-abc:monitor-secret").decode()
++        basic = base64.b64encode(b"client-abc:peer-secret").decode()
+         form = {"grant_type": ["client_credentials"], "scope": ["urn:opc:custom"]}
+-        seen: list[tuple[str, str, str | None, str | None, bytes]] = []
+         with u.Tests.oic_http_server(
+-            f"Basic {basic}",
+-            form,
+-            {"items": [], "active_integrations": 3},
+-            (200, 200),
+-            seen,
++            f"Basic {basic}", form, payload, (200, 200), seen
+         ) as (base_url, _):
+-            api = FlextOracleOicApi(
++            yield FlextOracleOicApi(
+                 settings.model_copy(
+                     update={
+                         "OracleOic": settings.OracleOic.model_copy(
+                             update={
+                                 "base_url": base_url,
+-                                "enable_monitoring": True,
+                                 "integration_instance": "service-1",
+                                 "oauth_client_id": "client-abc",
+-                                "oauth_client_secret": "monitor-secret",
++                                "oauth_client_secret": "peer-secret",
+                                 "oauth_token_url": f"{base_url}/oauth/token",
+                                 "oauth_scope": "urn:opc:custom",
+                             },
+@@ -108,7 +102,6 @@ class TestsFlextOracleOicExtension:
+                     },
+                 ),
+             )
+-            yield api, seen
+ 
+     @staticmethod
+     def test_facade_singleton_is_the_shared_api_instance() -> None:
+@@ -167,7 +160,6 @@ class TestsFlextOracleOicExtension:
+         """The features context exposes the configured boolean flags."""
+         payload = api.fetch_features_context().unwrap()
+ 
+-        tm.that(payload["enable_monitoring"], eq=settings.OracleOic.enable_monitoring)
+         tm.that(payload["use_ssl"], eq=settings.OracleOic.use_ssl)
+         tm.that(payload["verify_ssl"], eq=settings.OracleOic.verify_ssl)
+ 
+@@ -189,28 +181,16 @@ class TestsFlextOracleOicExtension:
+ 
+         tm.that(payload[key], eq=expected)
+ 
+-    @staticmethod
+-    def test_monitoring_health_status_returns_status_payload(
+-        monitoring_api: tuple[
+-            FlextOracleOicApi, list[tuple[str, str, str | None, str | None, bytes]]
+-        ],
+-    ) -> None:
+-        """The instance answers the health check, which carries the client token."""
+-        api, seen = monitoring_api
+-        health = tm.ok(api.fetch_health_status())
+-
+-        tm.that(health["status"], eq=c.OracleOic.Monitoring.HealthStatus.HEALTHY.value)
+-        tm.that(seen[-1][1].partition("?")[0], eq=c.OracleOic.API.ENDPOINT_HEALTH)
+-
+     @staticmethod
+     def test_connection_reads_one_documented_page(
+-        monitoring_api: tuple[
+-            FlextOracleOicApi, list[tuple[str, str, str | None, str | None, bytes]]
+-        ],
++        settings: FlextOracleOicSettings,
+     ) -> None:
+         """The check lists integrations, a resource that Oracle documents."""
+-        api, seen = monitoring_api
+-        tm.ok(api.test_connection(), eq=True)
++        seen: list[tuple[str, str, str | None, str | None, bytes]] = []
++        with TestsFlextOracleOicExtension._bound_api(
++            settings, {"items": []}, seen
++        ) as api:
++            tm.ok(api.test_connection(), eq=True)
+         tm.that(
+             seen[-1][1],
+             eq=(
+@@ -220,19 +200,47 @@ class TestsFlextOracleOicExtension:
+         )
+ 
+     @staticmethod
+-    def test_performance_metrics_returns_metrics_payload(
+-        monitoring_api: tuple[
+-            FlextOracleOicApi, list[tuple[str, str, str | None, str | None, bytes]]
++    @FlextInfraTestRunner.nodes.mark.parametrize(
++        ("operation", "method", "resource", "body"),
++        [
++            ("activate", "POST", "", {"status": "ACTIVATED"}),
++            ("deactivate", "POST", "", {"status": "CONFIGURED"}),
++            ("run", "POST", "/schedule/jobs", {"day": "1", "action": "NOW"}),
++            ("delete", "DELETE", "", None),
++            ("read", "GET", "", None),
+         ],
++    )
++    def test_an_operation_uses_its_documented_endpoint(
++        settings: FlextOracleOicSettings,
++        operation: str,
++        method: str,
++        resource: str,
++        body: t.JsonMapping | None,
+     ) -> None:
+-        """The metrics come from the instance, not from the zeroed baseline."""
+-        api, seen = monitoring_api
+-        metrics = tm.ok(api.fetch_performance_metrics())
+-
+-        tm.that(metrics["active_integrations"], eq=3)
++        """Path, method and body are those of the REST reference of Oracle."""
++        seen: list[tuple[str, str, str | None, str | None, bytes]] = []
++        day: t.JsonMapping = {"day": "1"}
++        with TestsFlextOracleOicExtension._bound_api(
++            settings, body or {"id": "A B|01.00.0000", "status": "ACTIVATED"}, seen
++        ) as api:
++            run = partial(api.execute_scheduled_orchestration, schedule_config=day)
++            operations: Mapping[str, Callable[[str], p.Result[object]]] = {
++                "activate": api.activate_integration,
++                "deactivate": api.deactivate_integration,
++                "delete": api.delete_integration,
++                "read": api.fetch_integration,
++                "run": run,
++            }
++            tm.ok(operations[operation]("A B|01.00.0000"))
+         tm.that(
+-            seen[-1][1],
+-            eq="/ic/api/integration/v1/metrics?integrationInstance=service-1",
++            seen[-1][:2],
++            eq=(
++                method,
++                (
++                    "/ic/api/integration/v1/integrations/A%20B%7C01.00.0000"
++                    f"{resource}?integrationInstance=service-1"
++                ),
++            ),
+         )
+ 
+     @staticmethod
+@@ -243,8 +251,6 @@ class TestsFlextOracleOicExtension:
+             "connect",
+             "list",
+             "execute",
+-            "refresh",
+-            "validate",
+             "activate",
+             "deactivate",
+         ],
+diff --git a/tests/unit/test_import.py b/tests/unit/test_import.py
+index 4fc4979..781e22a 100644
+--- a/tests/unit/test_import.py
++++ b/tests/unit/test_import.py
+@@ -64,14 +64,12 @@ class TestsFlextOracleOicImport:
+                 "base_url",
+                 "api_version",
+                 "request_timeout",
+-                "max_retries",
+                 "verify_ssl",
+             }
+             <= dumped.keys(),
+             truth=True,
+         )
+         tm.that(settings.OracleOic.request_timeout > 0, truth=True)
+-        tm.that(settings.OracleOic.max_retries >= 0, truth=True)
+ 
+     @staticmethod
+     def test_settings_override_public_fields() -> None:
+@@ -80,25 +78,22 @@ class TestsFlextOracleOicImport:
+             "OracleOic": {
+                 "base_url": "https://tenant.example.com",
+                 "request_timeout": 99,
+-                "max_retries": 7,
+             },
+         })
+         tm.that(settings.OracleOic.base_url, eq="https://tenant.example.com")
+         tm.that(settings.OracleOic.request_timeout, eq=99)
+-        tm.that(settings.OracleOic.max_retries, eq=7)
+ 
+     @staticmethod
+     def test_settings_round_trip_via_model_dump() -> None:
+         """model_dump output re-validates into an equivalent settings instance."""
+         original = FlextOracleOicSettings.model_validate({
+-            "OracleOic": {"request_timeout": 45, "max_retries": 2},
++            "OracleOic": {"request_timeout": 45},
+         })
+         restored = FlextOracleOicSettings.model_validate(original.model_dump())
+         tm.that(
+             restored.OracleOic.request_timeout,
+             eq=original.OracleOic.request_timeout,
+         )
+-        tm.that(restored.OracleOic.max_retries, eq=original.OracleOic.max_retries)
+ 
+     @staticmethod
+     @FlextInfraTestRunner.nodes.mark.parametrize("invalid_timeout", [-5, 0])
+diff --git a/tests/unit/test_models.py b/tests/unit/test_models.py
+index 29ed8bd..dab208f 100644
+--- a/tests/unit/test_models.py
++++ b/tests/unit/test_models.py
+@@ -130,13 +130,11 @@ class TestsFlextOracleOicModelsUnit:
+             base_url="https://oic.example.com",
+             api_version="v2",
+             request_timeout=45,
+-            max_retries=5,
+             verify_ssl=False,
+         )
+         tm.that(config.base_url, eq="https://oic.example.com")
+         tm.that(config.api_version, eq="v2")
+         tm.that(config.request_timeout, eq=45)
+-        tm.that(config.max_retries, eq=5)
+         tm.fail(config.verify_ssl)
+ 
+     @staticmethod
+@@ -145,7 +143,6 @@ class TestsFlextOracleOicModelsUnit:
+         config = m.OracleOic.OICConnectionConfig(base_url="https://oic.example.com")
+         tm.that(config.api_version, eq=c.OracleOic.DEFAULT_API_VERSION)
+         tm.that(config.request_timeout, eq=c.DEFAULT_TIMEOUT_SECONDS)
+-        tm.that(config.max_retries, eq=c.MAX_RETRY_ATTEMPTS)
+         tm.that(config.verify_ssl is c.OracleOic.DEFAULT_VERIFY_SSL, truth=True)
+ 
+     @staticmethod
+@@ -170,15 +167,6 @@ class TestsFlextOracleOicModelsUnit:
+                 request_timeout=timeout,
+             )
+ 
+-    @staticmethod
+-    def test_connection_config_rejects_negative_retries() -> None:
+-        """max_retries cannot be negative."""
+-        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
+-            m.OracleOic.OICConnectionConfig(
+-                base_url="https://oic.example.com",
+-                max_retries=-1,
+-            )
+-
+     # ---- OICIntegrationInfo (entity) ------------------------------------
+ 
+     @staticmethod
+@@ -272,20 +260,3 @@ class TestsFlextOracleOicModelsUnit:
+         """Connection identifier and descriptors are mandatory."""
+         with FlextInfraTestRunner.nodes.raises(c.ValidationError):
+             m.OracleOic.OICConnectionInfo.model_validate({"name": "only name"})
+-
+-    # ---- IntegrationStatus (entity) -------------------------------------
+-
+-    @staticmethod
+-    def test_integration_status_roundtrips_public_state() -> None:
+-        """Status fields survive a model_dump roundtrip with defaults."""
+-        status = m.OracleOic.IntegrationStatus(
+-            integration_id="int-1",
+-            integration_version="1.0.0",
+-            status="ACTIVATED",
+-        )
+-        dumped = status.model_dump()
+-        tm.that(dumped["integration_id"], eq="int-1")
+-        tm.that(dumped["integration_version"], eq="1.0.0")
+-        tm.that(dumped["status"], eq="ACTIVATED")
+-        tm.that(dumped["last_updated"], eq="")
+-        tm.that(dumped["activated_by"], eq="")
+diff --git a/tests/utilities.py b/tests/utilities.py
+index d91476a..48f337e 100644
+--- a/tests/utilities.py
++++ b/tests/utilities.py
+@@ -118,6 +118,14 @@ class TestsFlextOracleOicUtilities(FlextTestsUtilities, FlextOracleOicUtilities)
+                 ):
+                     self.send_error(400, "Invalid resource JSON")
+                     return
++                if (
++                    self.command == "POST"
++                    and "/integrations/" in self.path
++                    and "/schedule/" not in self.path
++                    and self.headers.get("X-HTTP-Method-Override") != "PATCH"
++                ):
++                    self.send_error(405, "Oracle updates with the PATCH override")
++                    return
+                 resource_status = self.resource_status
+                 if resource_status == HTTPStatus.FORBIDDEN:
+                     self.send_payload(resource_status, b'{"error":"forbidden"}')
