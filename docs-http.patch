@@ -1,8 +1,22 @@
 diff --git a/docs/architecture/adr/040-outbound-http-capability-ownership.md b/docs/architecture/adr/040-outbound-http-capability-ownership.md
-index 841cceb92..7dad6ac68 100644
+index 841cceb92..b2383507a 100644
 --- a/docs/architecture/adr/040-outbound-http-capability-ownership.md
 +++ b/docs/architecture/adr/040-outbound-http-capability-ownership.md
-@@ -110,8 +110,18 @@ subtracted at each migration. The precedent is `flext-tap-ldap`, which went from
+@@ -85,6 +85,13 @@ secret with `&`, `%` or `+` is corrupted, and it requests a token for every call
+     package above reuses it, as the [PRD](../../prd/platform/hierarchical-reuse.md#which-mechanism-carries-what)
+     says.
+     A second implementation above the owner is a defect, not a specialization.
++13. **A redirect is followed only when the settings declare a limit.**
++    `settings.Api.max_redirects` is zero by default, and the client then returns the
++    redirect as the answer. Above zero, only a safe method without a body follows. A call
++    that leaves its origin keeps `Accept`, `Accept-Language` and `User-Agent` and nothing
++    else that could name the caller: no credential, cookie, TLS name or TLS exception,
++    also when a later address returns home. An address that cannot be called and one
++    redirect too many are failures.
+ 
+ ## Reuse in the HTTP lineage
+ 
+@@ -110,8 +117,18 @@ subtracted at each migration. The precedent is `flext-tap-ldap`, which went from
  The two OIC token requests are not identical. The library sends `scope` with the Basic
  header; the tap sends `audience` with the secret in the form. The
  [token endpoint reference](https://docs.oracle.com/en/cloud/paas/identity-cloud/rest-api/op-oauth2-v1-token-post.html)
@@ -23,7 +37,7 @@ index 841cceb92..7dad6ac68 100644
  
  ## Options and why the others fail
  
-@@ -153,12 +163,12 @@ against a real identity service confirms it before the tap loses its own.
+@@ -153,12 +170,13 @@ against a real identity service confirms it before the tap loses its own.
  
  ## State of implementation
  
@@ -37,11 +51,20 @@ index 841cceb92..7dad6ac68 100644
 +| ------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 +| 1 to 10       | Merged in `flext-api`, `flext-plugin`, `flext-grpc` and `flext-auth` | [flext-api #265](https://github.com/flext-sh/flext-api/pull/265) and [flext-auth #215](https://github.com/flext-sh/flext-auth/pull/215); the corrections of the review of #215 are open |
 +| 11            | Merged in `flext-api`                                                | [flext-api #270](https://github.com/flext-sh/flext-api/pull/270); FastAPI and Uvicorn are absent from its lock                                                                          |
++| 13            | Candidate written in `flext-api`; `flext-quality` is its consumer    | the same progress table                                                                                                                                                                 |
 +| 12            | Candidates written and reviewed for the three Oracle packages        | the progress table of the [completion plan](../../plans/2026-12-25-outbound-http-completion.md#progress)                                                                                |
 +| Consumers     | Direction                                                            | order in the same plan                                                                                                                                                                  |
  
  ## Operator decisions
  
+@@ -169,3 +187,7 @@ The operator approved the recommendations on 2026-12-24:
+    [flext-api #269](https://github.com/flext-sh/flext-api/pull/269).
+ 2. Multipart upload waits: one internal consumer does not justify a shared capability.
+ 3. `flext-grpc` and `flext-plugin` are frozen until a consumer exists.
++
++On 2026-12-25 the operator accepted decision item 13 (R-14 of the PRD), and that the
++operations of `flext-oracle-oic` without a published endpoint leave without the transition
++of [ADR-028 Decision 7](028-facade-boundary-orchestrators-declarative-enforcement.md#decision-7).
 diff --git a/docs/guides/engine.md b/docs/guides/engine.md
 index 08e2e356e..e9a167a9a 100644
 --- a/docs/guides/engine.md
@@ -82,7 +105,7 @@ index 08e2e356e..e9a167a9a 100644
 +and to choose the sites with the standard `ast` module. Neither applies here: a defect is
 +corrected forward, and Rope alone reads Python.
 diff --git a/docs/plano.md b/docs/plano.md
-index 41a3bab71..832ae5ada 100644
+index 41a3bab71..8c6f96bd5 100644
 --- a/docs/plano.md
 +++ b/docs/plano.md
 @@ -10,7 +10,7 @@
@@ -94,7 +117,7 @@ index 41a3bab71..832ae5ada 100644
  
  The single versioned FLEXT plan. It absorbs the old FLEXT plans, handoffs and roadmap
  prose; [docs/roadmap/index.md](roadmap/index.md) now points here. Beads is the execution
-@@ -59,12 +59,37 @@ Priorities below are the plan's proposal; the tracker applies them.
+@@ -59,12 +59,36 @@ Priorities below are the plan's proposal; the tracker applies them.
  
  ## Current execution order
  
@@ -107,15 +130,14 @@ index 41a3bab71..832ae5ada 100644
 -6. Drain the member lanes that own open beads.
 -7. External entries stay with their owner sessions; align the external notes, Drive,
 -   Jira and Gmail when those sources are available.
-+Three written plans carry the open work on code laws and reuse. Each one has a goal
-+prompt, its steps and its own progress table; this page only orders them. Read a plan at
-+the current tip, because several sessions change them on the same day.
++Two lines of written plans carry the open work on code laws and reuse. Each plan has a
++goal prompt, its steps and its own progress table; this page only orders the lines. Read
++a plan at the current tip, because several sessions change them on the same day.
 +
-+| Order | Plan                                                                               | Owns                                                                                                           | Starts when                                                                                   |
-+| ----- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-+| 1     | [Outbound HTTP](plans/2026-12-25-outbound-http-completion.md)                      | The HTTP lineage: credentials, the Oracle connectors, link checking                                            | now: its steps 1 to 5 are written. It deletes code that the other two would otherwise convert |
-+| 2     | [Test laws](plans/2026-12-25-test-law-codemod.md)                                  | The Rope engine tasks 1 to 4, the test rows, and the batches of the [ledger](prd/infra/retired-rule-ledger.md) | now, in `flext-infra`: it shares no file with order 1, except step 1 of that plan             |
-+| 3     | [Import, place, name and composition laws](plans/2026-12-25-import-law-codemod.md) | `import-normalization`, `domain-modules`, forwarding classes                                                   | after the engine tasks of order 2                                                             |
++| Order | Line                                                                                                                                                                      | Owns                                                                           | Starts when                                                                                         |
++| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
++| 1     | [Outbound HTTP](plans/2026-12-25-outbound-http-completion.md)                                                                                                             | The HTTP lineage: credentials, redirects, the Oracle connectors, link checking | now: its steps 1 to 6 and 8 are written. It deletes code that the next line would otherwise convert |
++| 2     | [Code laws](plans/2026-12-25-retired-law-batches.md#order-of-the-program): the plans of the test laws, the import laws and the retired laws, in the order of that section | The Rope engine and the laws of the retired catalog                            | now, in `flext-infra`: it shares no file with order 1, except step 1 of that plan                   |
 +
 +The [least-code requirements](prd/infra/infra-least-code.md) order the reduction of the
 +engine itself. No step of these plans removes a law without a holder.
@@ -128,9 +150,9 @@ index 41a3bab71..832ae5ada 100644
 +
 +```text
 +Read docs/plano.md of github.com/flext-sh/flext at the tip of 0.12.0-dev, section
-+"Current execution order". Take the first plan of the table with a step that is not
-+merged and that no other session is doing: look at its progress table, at the open pull
-+requests and at the tracker. Then follow the goal prompt of that plan, one step per pull
++"Current execution order". Take the first line of the table that has a plan with a step
++that is not merged and that no other session is doing: look at the progress table of the
++plan, at the open pull requests and at the tracker. Then follow the goal prompt of that plan, one step per pull
 +request, until the step is merged and recorded. Return to this table and repeat. Stop
 +only at an entry of "Operator decisions", and say which one.
 +```
@@ -143,17 +165,17 @@ index 41a3bab71..832ae5ada 100644
 +4. External entries stay with their owner sessions.
 diff --git a/docs/plans/2026-12-25-outbound-http-completion.md b/docs/plans/2026-12-25-outbound-http-completion.md
 new file mode 100644
-index 000000000..c775187cc
+index 000000000..403f49fe6
 --- /dev/null
 +++ b/docs/plans/2026-12-25-outbound-http-completion.md
-@@ -0,0 +1,226 @@
+@@ -0,0 +1,244 @@
 +# Outbound HTTP: plan to finish it, and goal prompt
 +
 +- **Requirements:** [outbound HTTP PRD](../prd/platform/outbound-http.md)
 +- **Law:** [ADR-040](../architecture/adr/040-outbound-http-capability-ownership.md)
 +- **Owner bead:** `flext-0kmbr`
-+- **State on 2026-12-25:** slices 1 to 3 are merged; steps 1 to 5 below are written and
-+  tested, and wait for review and merge
++- **State on 2026-12-25:** slices 1 to 3 are merged; steps 1 to 6 and 8 below are written
++  and tested, and wait for review and merge; the operator accepted both decisions
 +
 +<!-- TOC START -->
 +
@@ -175,7 +197,8 @@ index 000000000..c775187cc
 +## Goal prompt
 +
 +Copy the block to any agent that can read and push to the repositories of `flext-sh`.
-+It needs no other context.
++Steps 1 to 9 need no other context. Step 10 also needs access to the private governance
++catalog of the operator; without it, the prompt ends at step 9.
 +
 +```text
 +GOAL
@@ -217,21 +240,24 @@ index 000000000..c775187cc
 +8. Ask a reviewer that did not write the change. Correct what it finds, then merge the
 +   moved tip with --no-ff, open the pull request to the integration branch and merge it
 +   with a merge commit.
-+9. Update the Progress table, the PRD and the Notion page with the pull request and the
-+   revision. Then return to 1.
++9. Update the Progress table and the PRD with the pull request and the revision, and the
++   Notion page if you have access. Then return to 1.
 +
 +NEVER
 +Weaken a test or a gate; add noqa, type: ignore, skip, retry, fallback or a compatibility
-+shim; edit a generated file or a lock by hand; push to an integration branch, force-push,
++shim: a name that this plan removes leaves in one change, as the operator accepted for
++these steps (PRD, table "Consumers in FLEXT", and decision D-2), and any other public name
++follows ADR-028 Decision 7; edit a generated file or a lock by hand; push to an integration branch, force-push,
 +rebase shared work or go back to an older revision; name a private project in a
 +repository of flext-sh; print a credential.
 +
-+STOP AND ASK only for "Operator decisions".
++STOP AND ASK only for a question that "Operator decisions" does not answer.
 +
 +DONE
-+Every row of Progress is merged, the acceptance criteria of the PRD pass on the merged
-+tips, and the metrics of the PRD are at their targets. If you stop earlier, say which
-+step is open, what failed and the exact next command.
++Rows 1 to 9 of Progress are merged, and row 10 when you have access to its catalog; the
++acceptance criteria of the PRD pass on the merged tips; and the metrics of the PRD are at
++their targets. If you stop earlier, say which step is open, what failed and the exact next
++command.
 +```
 +
 +## Shortest path
@@ -241,24 +267,25 @@ index 000000000..c775187cc
 +  run at the same time.
 +- A step changes one repository. Its lock moves with `make upg` after the merge of its
 +  predecessor, never before.
-+- Steps 6 to 9 are independent of each other.
++- Steps 6 to 9 are independent of each other, except that step 8 follows step 8a.
 +- No step needs a new script, service, package or rule engine.
 +
 +## Steps
 +
-+| Step | Repository              | Change                                                                                                                                                                                                                       | Leaves                                                                                      | Waits for |
-+| ---- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------- |
-+| 1    | `flext-infra`           | A generated facade stops publishing a name whose family part was deleted                                                                                                                                                     | the failure of `make gen` after a part is deleted                                           | -         |
-+| 2    | `flext-auth`            | Corrections of the review of #215: a session ends with its token, the port belongs to the service and not to its options model, secrets stay out of errors                                                                   | the port in the options model                                                               | -         |
-+| 3    | `flext-oracle-wms`      | One client over `FlextApi`; the account goes only to the configured instance                                                                                                                                                 | `http_client.py`, the token methods of `auth.py`                                            | 1         |
-+| 4    | `flext-oracle-oic`      | Token from `FlextAuthClientCredentials`; the [published contract](#contract-of-the-oracle-integration-service); a page reader that is whole or fails                                                                         | nine token and client methods                                                               | 2         |
-+| 5a   | `flext-meltano`         | The command of a declarative tap returns the failure code of a refused configuration                                                                                                                                         | an empty extraction that looks like success                                                 | -         |
-+| 5    | `flext-tap-oracle-oic`  | Reads through the client of step 4                                                                                                                                                                                           | `authenticator.py`, `client.py`, `tap_streams.py`, the envelope model                       | 4, 5a     |
-+| 6    | `flext-oracle-oic`      | Each remaining operation follows the REST reference or leaves: activation, schedules, file transfer, filters, health and metrics; `max_retries`, which has no effect; the refresh and validate operations, which always fail | the operations without a documented endpoint                                                | 4, D-2    |
-+| 7    | `flext-tap-oracle-oic`  | A record without `lastUpdated` is a row and not a crash; `include_infrastructure` works in the command or leaves                                                                                                             | a setting without effect                                                                    | 5         |
-+| 8    | `flext-quality`         | One link checker over the client, with redirects up to a declared limit                                                                                                                                                      | `requests`, `aiohttp`, two of the three checkers and one repeated request                   | D-1       |
-+| 9    | locks and declarations  | `make upg` where the lock still has `httpx` 0.29.0: `flext`, `flext-dbt-oracle-wms`, `flext-tap-oracle-wms` (and `flext-auth`, in step 2); `flext-target-oracle-oic` stops declaring `flext-api`, which it never imports     | [CVE-2026-142228](https://security-tracker.debian.org/tracker/CVE-2026-142228) in the locks | 3, 4      |
-+| 10   | consumers outside FLEXT | Their own record, in the governance catalog of the operator: `docs/prd/plataforma/http-de-saida-consumidores.md`                                                                                                             | direct HTTP libraries and hand-written headers                                              | 2         |
++| Step | Repository              | Change                                                                                                                                                                                                      | Leaves                                                                                                                                                                                             | Waits for |
++| ---- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
++| 1    | `flext-infra`           | A generated facade stops publishing a name whose family part was deleted                                                                                                                                    | the failure of `make gen` after a part is deleted                                                                                                                                                  | -         |
++| 2    | `flext-auth`            | Corrections of the review of #215: a session ends with its token, the port belongs to the service and not to its options model, secrets stay out of errors                                                  | the port in the options model                                                                                                                                                                      | -         |
++| 3    | `flext-oracle-wms`      | One client over `FlextApi`; the account goes only to the configured instance                                                                                                                                | `http_client.py`, the token methods of `auth.py`                                                                                                                                                   | 1         |
++| 4    | `flext-oracle-oic`      | Token from `FlextAuthClientCredentials`; the [published contract](#contract-of-the-oracle-integration-service); a page reader that is whole or fails                                                        | nine token and client methods                                                                                                                                                                      | 2         |
++| 5a   | `flext-meltano`         | The command of a declarative tap returns the failure code of a refused configuration                                                                                                                        | an empty extraction that looks like success                                                                                                                                                        | -         |
++| 5    | `flext-tap-oracle-oic`  | Reads through the client of step 4                                                                                                                                                                          | `authenticator.py`, `client.py`, `tap_streams.py`, the envelope model                                                                                                                              | 4, 5a     |
++| 6    | `flext-oracle-oic`      | Each remaining operation follows the REST reference: activation and deactivation, the run of a scheduled integration, the read and the deletion of one version, the filter by one status                    | creation and update of integrations and connections, application-driven run, file transfer, health, metrics, the token operations that always failed, `max_retries` and three flags without effect | 1, 4      |
++| 7    | `flext-tap-oracle-oic`  | A record without `lastUpdated` is a row and not a crash; `include_infrastructure` works in the command or leaves                                                                                            | a setting without effect                                                                                                                                                                           | 5         |
++| 8a   | `flext-api`             | `settings.Api.max_redirects`: a read follows up to the declared limit and names the final address; a call that leaves its origin keeps no credential, cookie, TLS exception or header that names the caller | -                                                                                                                                                                                                  | -         |
++| 8    | `flext-quality`         | One link checker over the client of step 8a, asked by the auditor and the validator; a dead host is the outcome of its link                                                                                 | `requests`, `aiohttp`, two of the three checkers, the repeated request and three duplicate options                                                                                                 | 8a        |
++| 9    | locks and declarations  | `make upg` where the lock still has `httpx` 0.29.0: `flext`, `flext-dbt-oracle-wms`, `flext-tap-oracle-wms`; `flext-target-oracle-oic` stops declaring `flext-api`, which it never imports                  | [CVE-2026-142228](https://security-tracker.debian.org/tracker/CVE-2026-142228) in the locks                                                                                                        | 3, 4      |
++| 10   | consumers outside FLEXT | Their own record, in the governance catalog of the operator: `docs/prd/plataforma/http-de-saida-consumidores.md`                                                                                            | direct HTTP libraries and hand-written headers                                                                                                                                                     | 2         |
 +
 +## How to run a step
 +
@@ -276,15 +303,19 @@ index 000000000..c775187cc
 +Read in the Oracle reference on 2026-12-25. No real instance was called, so this table is
 +the authority until one is.
 +
-+| Subject    | Published form                                                                                                                                                 | What the code did                                                |
-+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-+| Address    | [`/ic/api/integration/v1/integrations`](https://docs.oracle.com/en/cloud/paas/application-integration/rest-api/op-ic-api-integration-v1-integrations-get.html) | the library repeated `/v1`; the tap called `/integrations`       |
-+| Instance   | `integrationInstance` is a required query parameter in Oracle Integration 3                                                                                    | never sent                                                       |
-+| Scope      | `<audience>:443urn:opc:resource:consumer::all` and `<audience>:443/ic/api/`                                                                                    | one colon in place of two                                        |
-+| Client     | Basic header, form-encoded by [RFC 6749, section 2.3.1](https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1)                                           | the tap sent the secret in the form, unencoded                   |
-+| Page       | `limit`, `offset`, `items`; the sample answers `hasMore` and schemas write `has-more`                                                                          | a missing `items`, as in a sign-in page, was an empty collection |
-+| Order      | Integrations, connections, packages, lookups and libraries are ordered by update time; the direction is not stated                                             | right: the early stop asks the page for the proof                |
-+| Activation | `POST` with `X-HTTP-Method-Override: PATCH` and the status in the body                                                                                         | `POST .../activate` (step 6)                                     |
++| Subject       | Published form                                                                                                                                                                                                                                         | What the code did                                                |
++| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
++| Address       | [`/ic/api/integration/v1/integrations`](https://docs.oracle.com/en/cloud/paas/application-integration/rest-api/op-ic-api-integration-v1-integrations-get.html)                                                                                         | the library repeated `/v1`; the tap called `/integrations`       |
++| Instance      | `integrationInstance` is a required query parameter in Oracle Integration 3                                                                                                                                                                            | never sent                                                       |
++| Scope         | `<audience>:443urn:opc:resource:consumer::all` and `<audience>:443/ic/api/`                                                                                                                                                                            | one colon in place of two                                        |
++| Client        | Basic header, form-encoded by [RFC 6749, section 2.3.1](https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1)                                                                                                                                   | the tap sent the secret in the form, unencoded                   |
++| Page          | `limit`, `offset`, `items`; the sample answers `hasMore` and schemas write `has-more`                                                                                                                                                                  | a missing `items`, as in a sign-in page, was an empty collection |
++| Order         | Integrations, connections, packages, lookups and libraries are ordered by update time; the direction is not stated                                                                                                                                     | right: the early stop asks the page for the proof                |
++| Activation    | [`POST .../integrations/{id}`](https://docs.oracle.com/en/cloud/paas/application-integration/rest-api/op-ic-api-integration-v1-integrations-id-post.html) with `X-HTTP-Method-Override: PATCH` and the status in the body: `ACTIVATED` or `CONFIGURED` | `POST .../activate` (step 6)                                     |
++| Filter        | [`q={status: 'CONFIGURED'}`](https://docs.oracle.com/en/cloud/paas/application-integration/rest-api/op-ic-api-integration-v1-integrations-get.html), one value; connections have no filter by adapter                                                  | `q=status in (...)` (step 6)                                     |
++| Run now       | [`POST .../schedule/jobs`](https://docs.oracle.com/en/cloud/paas/application-integration/rest-api/op-ic-api-integration-v1-integrations-id-schedule-jobs-post.html) with `action: NOW`                                                                 | `POST .../schedules` (step 6)                                    |
++| Identifier    | `CODE%7C01.00.0000`: the separator is encoded                                                                                                                                                                                                          | never encoded (step 6)                                           |
++| Not published | creation or update of an integration or a connection from JSON, `/files`, `/health`, `/metrics`                                                                                                                                                        | called them (they leave in step 6)                               |
 +
 +## Reuse, correct and move
 +
@@ -314,17 +345,20 @@ index 000000000..c775187cc
 +Every finding was reproduced on a loopback server by a reviewer that did not write the
 +code. They are kept here because the same mistakes can appear in steps 6 to 10.
 +
-+| Finding                                                                       | Lesson for the next step                                               |
-+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-+| The WMS password was sent to another host, through `default_headers`          | A credential is a port, never a default header                         |
-+| An empty collection stopped the whole run                                     | Test zero, one, a full page and a full page plus one                   |
-+| A sign-in page with status 200 or 302 counted as zero records                 | Require 2xx and the declared field                                     |
-+| An empty page that announces more records ended as success                    | A read that cannot advance is a failure                                |
-+| A refused setting raised in place of a failed result                          | Build the client inside the result                                     |
-+| `null` was valid in the schema and refused by the model                       | The schema of the command and the model accept the same values         |
-+| A generated facade kept the name of a deleted part                            | Run `make gen` after each deletion, before the tests                   |
-+| A command with a refused configuration ended with code 0                      | Assert the exit code of the refused case, not only of the good one     |
-+| Thirteen mutations of the code were not detected by its tests                 | Item 7 of the goal prompt                                              |
++| Finding                                                                          | Lesson for the next step                                                     |
++| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
++| The WMS password was sent to another host, through `default_headers`             | A credential is a port, never a default header                               |
++| An empty collection stopped the whole run                                        | Test zero, one, a full page and a full page plus one                         |
++| A sign-in page with status 200 or 302 counted as zero records                    | Require 2xx and the declared field                                           |
++| An empty page that announces more records ended as success                       | A read that cannot advance is a failure                                      |
++| A refused setting raised in place of a failed result                             | Build the client inside the result                                           |
++| `null` was valid in the schema and refused by the model                          | The schema of the command and the model accept the same values               |
++| A generated facade kept the name of a deleted part                               | Run `make gen` after each deletion, before the tests                         |
++| A command with a refused configuration ended with code 0                         | Assert the exit code of the refused case, not only of the good one           |
++| The pool of the client sent the cookies of the first origin to a redirect target | A cookie ignores the port: a call that leaves its origin uses no shared pool |
++| A `Location` with an invalid port raised in the caller                           | What a peer chooses is validated before it is compared                       |
++| Expressions with doubled backslashes never matched, so a link check never ran    | Assert what a check finds, not only that it runs                             |
++| Thirteen mutations of the code were not detected by its tests                    | Item 7 of the goal prompt                                                    |
 +
 +## Automation that already does the work
 +
@@ -353,46 +387,94 @@ index 000000000..c775187cc
 +
 +## Operator decisions
 +
-+| Id  | Question                                                                                                                                                                                                                        | Recommendation                                                                          | Holds |
-+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----- |
-+| D-1 | R-14: does the client follow redirects, up to a declared limit, with the credential rule applied at every hop?                                                                                                                  | Accept: without it the link checkers keep two libraries                                 | 8     |
-+| D-2 | May the operations of the OIC library without a documented endpoint leave without the one-week transition of [ADR-028 Decision 7](../architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-7)? | Accept: the published service does not describe them, and only documentation names them | 6     |
++| Id  | Question                                                                                                                                                                                                                        | Answer of the operator, 2026-12-25                                     |
++| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
++| D-1 | R-14: does the client follow redirects, up to a declared limit, with the credential rule applied at every hop?                                                                                                                  | Accepted. `flext-quality` uses it through one checker (steps 8a and 8) |
++| D-2 | May the operations of the OIC library without a documented endpoint leave without the one-week transition of [ADR-028 Decision 7](../architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-7)? | Accepted (step 6)                                                      |
++
++No question is open.
 +
 +## Progress
 +
-+| Step | Bead            | Pull request | State on 2026-12-25                                              |
-+| ---- | --------------- | ------------ | ---------------------------------------------------------------- |
-+| 1    | `flext-0kmbr.3` | -            | Written, reviewed, corrected; in the commit queue                |
-+| 2    | `flext-0kmbr.1` | -            | Written and reviewed; waits for a lock update of another session |
-+| 3    | `flext-0kmbr.2` | -            | Written and reviewed; waits for step 1                           |
-+| 4    | `flext-0kmbr.4` | -            | Written, reviewed, corrected; waits for step 2                   |
-+| 5a   | `flext-0kmbr.8` | -            | Written; found by the second review of step 5                    |
-+| 5    | `flext-0kmbr.5` | -            | Written, reviewed, corrected; waits for steps 4 and 5a           |
-+| 6    | `flext-0kmbr.6` | -            | Not started                                                      |
-+| 7    | -               | -            | Not started                                                      |
-+| 8    | -               | -            | Not started; waits for D-1                                       |
-+| 9    | -               | -            | Not started                                                      |
-+| 10   | -               | -            | Not started                                                      |
++| Step | Bead             | Pull request                                               | State on 2026-12-25                                           |
++| ---- | ---------------- | ---------------------------------------------------------- | ------------------------------------------------------------- |
++| 1    | `flext-0kmbr.3`  | [#3578](https://github.com/flext-sh/flext-infra/pull/3578) | Reviewed; the correction of the review is in the commit queue |
++| 2    | `flext-0kmbr.1`  | -                                                          | Written and reviewed; in the commit queue                     |
++| 3    | `flext-0kmbr.2`  | -                                                          | Written and reviewed; waits for step 1                        |
++| 4    | `flext-0kmbr.4`  | -                                                          | Written and reviewed; waits for step 2                        |
++| 5a   | `flext-0kmbr.8`  | -                                                          | Written and reviewed; in the commit queue                     |
++| 5    | `flext-0kmbr.5`  | -                                                          | Written and reviewed; waits for steps 4 and 5a                |
++| 6    | `flext-0kmbr.6`  | -                                                          | Written; waits for review and for step 4                      |
++| 7    | -                | -                                                          | Not started                                                   |
++| 8a   | `flext-0kmbr.9`  | -                                                          | Written, reviewed, corrected; in the commit queue             |
++| 8    | `flext-0kmbr.10` | -                                                          | Written; waits for review and for step 8a                     |
++| 9    | -                | -                                                          | Not started                                                   |
++| 10   | -                | -                                                          | Not started                                                   |
++
++`flext-iuj8q` holds a defect found in step 8: about thirty expressions of the
++documentation scripts of `flext-quality` never match. It does not block this plan.
 diff --git a/docs/prd/platform/outbound-http.md b/docs/prd/platform/outbound-http.md
-index 64c15c716..d4f6eb8d2 100644
+index 64c15c716..a35de12d5 100644
 --- a/docs/prd/platform/outbound-http.md
 +++ b/docs/prd/platform/outbound-http.md
-@@ -108,9 +108,12 @@ to a call.
- | R-12 | Must     | A package reuses the service of the layer below, not a copy                                                | the OIC and WMS lineages                                                        |
- | R-13 | Must     | Depend on "execute one request" in asynchronous code too                                                   | an internal consumer injects both forms; `flext-quality` awaits its link checks |
- | R-14 | Must     | Follow redirects up to a declared limit and report the final address; a credential never leaves its origin | three link checkers of `flext-quality`                                          |
-+| R-15 | Must     | Read a collection whole, or fail: an answer without its declared field is not an empty collection          | `flext-oracle-oic`, `flext-tap-oracle-oic`                                      |
+@@ -1,6 +1,6 @@
+ # Outbound HTTP requirements
  
+-- **Status:** Approved; R-14 is Draft
++- **Status:** Approved
+ - **Owner:** FLEXT operator
+ - **Decision date:** 2026-12-24
+ - **Target phase:** MVP is R-01 to R-09 and R-11 to R-14; R-10 waits for a consumer
+@@ -92,25 +92,29 @@ to a call.
+ 
+ ## Requirements
+ 
+-| ID   | Priority | Requirement                                                                                                | Origin                                                                          |
+-| ---- | -------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+-| R-01 | Must     | Depend on "execute one request" without naming a library                                                   | an internal consumer duplicates the port                                        |
+-| R-02 | Must     | Inject the credential; send it only to the configured origin                                               | `flext-oracle-oic`, `flext-oracle-wms`, `flext-tap-oracle-oic`                  |
+-| R-03 | Must     | Issue, reuse and renew a client-credentials token                                                          | `flext-oracle-oic`, `flext-tap-oracle-oic`                                      |
+-| R-04 | Must     | Build the Basic header once                                                                                | `flext-oracle-oic`, `flext-oracle-wms`, two internal consumers                  |
+-| R-05 | Must     | Require success and parse into the declared model                                                          | every consumer                                                                  |
+-| R-06 | Must     | Reuse connections inside an explicit scope                                                                 | `flext-oracle-oic`, an internal consumer                                        |
+-| R-07 | Must     | Accept a time budget above 300 s                                                                           | an internal consumer                                                            |
+-| R-08 | Must     | Ignore environment proxies                                                                                 | an internal consumer                                                            |
+-| R-09 | Must     | Apply the declared TLS policy                                                                              | `flext-oracle-oic`, `flext-oracle-wms`, an internal consumer                    |
+-| R-10 | Could    | Upload a file as multipart                                                                                 | waits for a second consumer (ADR-040)                                           |
+-| R-11 | Must     | The HTTP client installs and inherits no HTTP server                                                       | every consumer of `flext-api`                                                   |
+-| R-12 | Must     | A package reuses the service of the layer below, not a copy                                                | the OIC and WMS lineages                                                        |
+-| R-13 | Must     | Depend on "execute one request" in asynchronous code too                                                   | an internal consumer injects both forms; `flext-quality` awaits its link checks |
+-| R-14 | Must     | Follow redirects up to a declared limit and report the final address; a credential never leaves its origin | three link checkers of `flext-quality`                                          |
+-
 -State at the tip: `flext-api` implements R-01, R-02, R-04 to R-09, R-11 and R-13. R-03 is
 -ready in `flext-auth` and waits for its lock. R-12 and R-14 have no code.
++| ID   | Priority | Requirement                                                                                                           | Origin                                                                          |
++| ---- | -------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
++| R-01 | Must     | Depend on "execute one request" without naming a library                                                              | an internal consumer duplicates the port                                        |
++| R-02 | Must     | Inject the credential; send it only to the configured origin                                                          | `flext-oracle-oic`, `flext-oracle-wms`, `flext-tap-oracle-oic`                  |
++| R-03 | Must     | Issue, reuse and renew a client-credentials token                                                                     | `flext-oracle-oic`, `flext-tap-oracle-oic`                                      |
++| R-04 | Must     | Build the Basic header once                                                                                           | `flext-oracle-oic`, `flext-oracle-wms`, two internal consumers                  |
++| R-05 | Must     | Require success and parse into the declared model                                                                     | every consumer                                                                  |
++| R-06 | Must     | Reuse connections inside an explicit scope                                                                            | `flext-oracle-oic`, an internal consumer                                        |
++| R-07 | Must     | Accept a time budget above 300 s                                                                                      | an internal consumer                                                            |
++| R-08 | Must     | Ignore environment proxies                                                                                            | an internal consumer                                                            |
++| R-09 | Must     | Apply the declared TLS policy                                                                                         | `flext-oracle-oic`, `flext-oracle-wms`, an internal consumer                    |
++| R-10 | Could    | Upload a file as multipart                                                                                            | waits for a second consumer (ADR-040)                                           |
++| R-11 | Must     | The HTTP client installs and inherits no HTTP server                                                                  | every consumer of `flext-api`                                                   |
++| R-12 | Must     | A package reuses the service of the layer below, not a copy                                                           | the OIC and WMS lineages                                                        |
++| R-13 | Must     | Depend on "execute one request" in asynchronous code too                                                              | an internal consumer injects both forms; `flext-quality` awaits its link checks |
++| R-14 | Must     | Follow redirects up to a declared limit and report the final address; nothing that names the caller leaves its origin | three link checkers of `flext-quality`                                          |
++| R-15 | Must     | Read a collection whole, or fail: an answer without its declared field is not an empty collection                     | `flext-oracle-oic`, `flext-tap-oracle-oic`                                      |
++
 +State at the tip: `flext-api` implements R-01, R-02, R-04 to R-09, R-11 and R-13, and
 +`flext-auth` implements R-03. R-12 and R-15 are written for the three Oracle packages and
 +wait for their merge, in the order of the
-+[completion plan](../../plans/2026-12-25-outbound-http-completion.md). R-14 has no code.
++[completion plan](../../plans/2026-12-25-outbound-http-completion.md). R-14 is written in
++`flext-api` and used by `flext-quality`, and waits in the same order.
  
  ## What each library contributes
  
-@@ -147,16 +150,17 @@ migration record with its owner.
+@@ -147,16 +151,18 @@ migration record with its owner.
  
  ## Acceptance criteria
  
@@ -406,36 +488,49 @@ index 64c15c716..d4f6eb8d2 100644
 -| AC-6 | R-11        | `flext-web`, FastAPI and Uvicorn are absent from an installed `flext-api` |
 -| AC-7 | R-12        | the token, the client and the pagination of OIC exist in one package each |
 -| AC-8 | R-13        | one contract test passes with the synchronous and the asynchronous client |
-+| ID   | Requirement | Pass condition                                                                                                  |
-+| ---- | ----------- | --------------------------------------------------------------------------------------------------------------- |
-+| AC-1 | all         | the consumer's own suite passes before and after, with no test weakened                                         |
-+| AC-2 | all         | the real entry point answers against its real or loopback peer                                                  |
-+| AC-3 | all         | the removed names have zero references in the repository                                                        |
-+| AC-4 | goals       | the diff removes more lines than it adds                                                                        |
-+| AC-5 | all         | `make check` and `make tests` are green on the merged revision                                                  |
-+| AC-6 | R-11        | `flext-web`, FastAPI and Uvicorn are absent from an installed `flext-api`                                       |
-+| AC-7 | R-12        | the token, the client and the pagination of OIC exist in one package each                                       |
-+| AC-8 | R-13        | one contract test passes with the synchronous and the asynchronous client                                       |
-+| AC-9 | R-15        | a sign-in page, a missing `items` and an empty page that announces more all fail; zero records end with success |
++| ID    | Requirement | Pass condition                                                                                                                                                                                                                |
++| ----- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
++| AC-1  | all         | the consumer's own suite passes before and after, with no test weakened                                                                                                                                                       |
++| AC-2  | all         | the real entry point answers against its real or loopback peer                                                                                                                                                                |
++| AC-3  | all         | the removed names have zero references in the repository                                                                                                                                                                      |
++| AC-4  | goals       | the diff removes more lines than it adds                                                                                                                                                                                      |
++| AC-5  | all         | `make check` and `make tests` are green on the merged revision                                                                                                                                                                |
++| AC-6  | R-11        | `flext-web`, FastAPI and Uvicorn are absent from an installed `flext-api`                                                                                                                                                     |
++| AC-7  | R-12        | the token, the client and the pagination of OIC exist in one package each                                                                                                                                                     |
++| AC-8  | R-13        | one contract test passes with the synchronous and the asynchronous client                                                                                                                                                     |
++| AC-9  | R-15        | a sign-in page, a missing `items` and an empty page that announces more all fail; zero records end with success                                                                                                               |
++| AC-10 | R-14        | with both clients, on loopback servers: the limit decides, a write never follows, an address that cannot be called is a failure, and no credential, cookie, header or TLS exception reaches another origin or returns from it |
  
  ## Success metrics
  
-@@ -199,15 +203,17 @@ step before it has moved through `make upg`.
- | ----- | ---------------------- | ---------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------- |
- | 1     | `flext-api`            | The client over `httpx2`, ports, effective settings                    | R-01, R-02, R-04 to R-09 | done, 2026-12-24                                         |
- | 2     | `flext-api`            | Leaves `flext-web`; the asynchronous client and its port at the root   | R-11, R-13               | done, 2026-12-24                                         |
+@@ -195,19 +201,21 @@ The order follows the layers from the bottom, because each step deletes what the
+ one would have copied. One service per pull request; a step starts when the lock of the
+ step before it has moved through `make upg`.
+ 
+-| Slice | Owner                  | Delivers                                                               | Requirements             | Waits for                                                |
+-| ----- | ---------------------- | ---------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------- |
+-| 1     | `flext-api`            | The client over `httpx2`, ports, effective settings                    | R-01, R-02, R-04 to R-09 | done, 2026-12-24                                         |
+-| 2     | `flext-api`            | Leaves `flext-web`; the asynchronous client and its port at the root   | R-11, R-13               | done, 2026-12-24                                         |
 -| 3     | `flext-auth`           | `FlextAuthClientCredentials`                                           | R-03                     | full `make upg`: its `mise.lock` lacks one declared tool |
 -| 4     | `flext-oracle-oic`     | Adopts the credential; publishes the paginated read                    | R-03, R-12               | slice 3                                                  |
 -| 5     | `flext-tap-oracle-oic` | Rises to the service of slice 4                                        | R-12                     | slice 4                                                  |
-+| 3     | `flext-auth`           | `FlextAuthClientCredentials`                                           | R-03                     | done, 2026-12-25; corrections of its review are open     |
-+| 4     | `flext-oracle-oic`     | Adopts the credential; publishes the paginated read                    | R-03, R-12, R-15         | slice 3                                                  |
-+| 5     | `flext-tap-oracle-oic` | Rises to the service of slice 4                                        | R-12, R-15               | slice 4                                                  |
- | 6     | `flext-oracle-wms`     | One client                                                             | R-02, R-04, R-12         | slice 3                                                  |
- | 7     | `flext-quality`        | Notifications over `FlextApi`: done, 2026-12-24. Then one link checker | R-01, R-14               | R-14                                                     |
- | 8     | internal consumers     | Their own migration record                                             | all                      | the slice that they consume                              |
- 
+-| 6     | `flext-oracle-wms`     | One client                                                             | R-02, R-04, R-12         | slice 3                                                  |
+-| 7     | `flext-quality`        | Notifications over `FlextApi`: done, 2026-12-24. Then one link checker | R-01, R-14               | R-14                                                     |
+-| 8     | internal consumers     | Their own migration record                                             | all                      | the slice that they consume                              |
+-
 -Until slice 5, the tap keeps a live defect: a client secret with `&`, `%` or `+` is
 -corrupted.
++| Slice | Owner                  | Delivers                                                               | Requirements             | Waits for                                            |
++| ----- | ---------------------- | ---------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------- |
++| 1     | `flext-api`            | The client over `httpx2`, ports, effective settings                    | R-01, R-02, R-04 to R-09 | done, 2026-12-24                                     |
++| 2     | `flext-api`            | Leaves `flext-web`; the asynchronous client and its port at the root   | R-11, R-13               | done, 2026-12-24                                     |
++| 3     | `flext-auth`           | `FlextAuthClientCredentials`                                           | R-03                     | done, 2026-12-25; corrections of its review are open |
++| 4     | `flext-oracle-oic`     | Adopts the credential; publishes the paginated read                    | R-03, R-12, R-15         | slice 3                                              |
++| 5     | `flext-tap-oracle-oic` | Rises to the service of slice 4                                        | R-12, R-15               | slice 4                                              |
++| 6     | `flext-oracle-wms`     | One client                                                             | R-02, R-04, R-12         | slice 3                                              |
++| 7     | `flext-quality`        | Notifications over `FlextApi`: done, 2026-12-24. Then one link checker | R-01, R-14               | R-14 in `flext-api`                                  |
++| 8     | internal consumers     | Their own migration record                                             | all                      | the slice that they consume                          |
++
 +Until slice 5, the tap keeps live defects: it calls an address that Oracle does not
 +publish, never names the instance, and corrupts a client secret with `&`, `%` or `+`.
 +The steps, their beads and the goal prompt are in the
@@ -443,7 +538,7 @@ index 64c15c716..d4f6eb8d2 100644
  
  ## Direction
  
-@@ -222,19 +228,18 @@ Read on 2026-12-24. Each line says what to prepare for, not what to adopt now.
+@@ -222,37 +230,38 @@ Read on 2026-12-24. Each line says what to prepare for, not what to adopt now.
  
  ## Assumptions and risks
  
@@ -462,19 +557,35 @@ index 64c15c716..d4f6eb8d2 100644
 +| A consumer set `verify_ssl=False` while the setting had no effect                                                                    | Read each value before the upgrade; the setting now disables verification                                                               |
 +| An older consumer lock cannot import the current `flext-api`                                                                         | Move that lock first; the failure exists on the tip, without this change                                                                |
 +| The asynchronous port has the same shape as the synchronous one                                                                      | One contract test runs both clients against the same loopback server                                                                    |
-+| `httpx` up to 0.29.0 has no bound on decompression ([CVE-2026-142228](https://security-tracker.debian.org/tracker/CVE-2026-142228))  | Four locks still carry it, through a `flext-api` older than slice 1. `make upg` in each removes it; there is no fixed `httpx`           |
++| `httpx` up to 0.29.0 has no bound on decompression ([CVE-2026-142228](https://security-tracker.debian.org/tracker/CVE-2026-142228))  | Three locks still carry it, through a `flext-api` older than slice 1. `make upg` in each removes it; there is no fixed `httpx`          |
 +| `httpx2` before 2.18.0 buffers a line without limit ([CVE-2026-142020](https://security-tracker.debian.org/tracker/CVE-2026-142020)) | Every lock has 2.18.0 or later, and the client never reads by line. The declared floor, 2.16.0, still admits it: raise it with slice 7  |
 +| The client keeps the whole body in memory                                                                                            | No consumer reads an untrusted or large body today; a declared limit enters with the first that does                                    |
  
 -The seven locks are `flext-auth`, `flext-dbt-oracle-wms`, `flext-tap-oracle-oic`,
 -`flext-tap-oracle-wms`, `flext-target-oracle-oic`, `flext-target-oracle-wms` and the
 -workspace.
-+On 2026-12-25 four locks still carry it: `flext-auth`, `flext-dbt-oracle-wms`,
-+`flext-tap-oracle-wms` and the workspace.
++On 2026-12-25 three locks still carry it: `flext-dbt-oracle-wms`, `flext-tap-oracle-wms`
++and the workspace.
  
  ## Open decisions
  
-@@ -251,8 +256,9 @@ workspace.
+-1. Confirm R-14. Recommendation: accept. The link checkers of `flext-quality` follow
+-   redirects and read the final address, so they cannot leave their two libraries without
+-   it. The limit is declared, and the credential rule of R-02 applies at every hop.
++None. The operator accepted R-14 on 2026-12-25, and with it that the operations of
++`flext-oracle-oic` without a published endpoint leave without the transition of
++[ADR-028 Decision 7](../../architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-7).
+ 
+ ## Approval
+ 
+-| Stakeholder    | Decision               | Date       |
+-| -------------- | ---------------------- | ---------- |
+-| FLEXT operator | Approved: R-01 to R-13 | 2026-12-24 |
+-| FLEXT operator | Pending: R-14          | 2026-12-24 |
++| Stakeholder    | Decision                                                                           | Date       |
++| -------------- | ---------------------------------------------------------------------------------- | ---------- |
++| FLEXT operator | Approved: R-01 to R-13                                                             | 2026-12-24 |
++| FLEXT operator | Approved: R-14, and the removal of the OIC operations without a published endpoint | 2026-12-25 |
  
  ## History
  
@@ -483,9 +594,61 @@ index 64c15c716..d4f6eb8d2 100644
 -| 2026-12-24 | First version, accepted with ADR-040                                           | all                 | operator decision                 |
 -| 2026-12-24 | Measured state, metrics, direction and R-13; form of the PRD standard          | all                 | operator request of 2026-12-24    |
 -| 2026-12-24 | Slices 1 and 2 done, slice 7 begun; R-13 delivered; R-14 found while migrating | requirements, order | operator order to finish the plan |
-+| Date       | Change                                                                           | Section             | Authority                         |
-+| ---------- | -------------------------------------------------------------------------------- | ------------------- | --------------------------------- |
-+| 2026-12-24 | First version, accepted with ADR-040                                             | all                 | operator decision                 |
-+| 2026-12-24 | Measured state, metrics, direction and R-13; form of the PRD standard            | all                 | operator request of 2026-12-24    |
-+| 2026-12-24 | Slices 1 and 2 done, slice 7 begun; R-13 delivered; R-14 found while migrating   | requirements, order | operator order to finish the plan |
-+| 2026-12-25 | Slice 3 done; R-15 and the Oracle contract; locks counted again; completion plan | requirements, order | operator order to finish the plan |
++| Date       | Change                                                                           | Section                | Authority                         |
++| ---------- | -------------------------------------------------------------------------------- | ---------------------- | --------------------------------- |
++| 2026-12-24 | First version, accepted with ADR-040                                             | all                    | operator decision                 |
++| 2026-12-24 | Measured state, metrics, direction and R-13; form of the PRD standard            | all                    | operator request of 2026-12-24    |
++| 2026-12-24 | Slices 1 and 2 done, slice 7 begun; R-13 delivered; R-14 found while migrating   | requirements, order    | operator order to finish the plan |
++| 2026-12-25 | Slice 3 done; R-15 and the Oracle contract; locks counted again; completion plan | requirements, order    | operator order to finish the plan |
++| 2026-12-25 | R-14 approved and written; AC-10; locks counted again; no open decision          | requirements, approval | operator answer of 2026-12-25     |
+diff --git a/docs/projects/flext-oracle-oic.md b/docs/projects/flext-oracle-oic.md
+index c6117f566..fe46d177a 100644
+--- a/docs/projects/flext-oracle-oic.md
++++ b/docs/projects/flext-oracle-oic.md
+@@ -15,7 +15,7 @@
+ 
+ FLEXT Oracle OIC (`flext-oracle-oic`) is the Oracle Integration Cloud (OIC) extension
+ library of the FLEXT platform. It provides a typed, `r[T]`-based API facade for OIC
+-integration lifecycle management (create, activate, run, monitor), OAuth2
++integrations (read, activate, run a schedule now, delete), OAuth2
+ client-credentials authentication, and paginated REST access to integrations,
+ connections, lookups, and packages.
+ 
+@@ -52,7 +52,7 @@ if result.is_success:
+ ```
+ 
+ The `settings.OracleOic.*` group carries `base_url`, `api_version`, `request_timeout`,
+-`max_retries`, SSL toggles, and the OAuth2 fields (`oauth_client_id`,
++`integration_instance`, SSL toggles, and the OAuth2 fields (`oauth_client_id`,
+ `oauth_client_secret`, `oauth_token_url`, `oauth_scope`, `oauth_client_aud`).
+ 
+ ## Architecture & modules
+@@ -61,19 +61,15 @@ Source lives under `flext-oracle-oic/src/flext_oracle_oic/`:
+ 
+ - `api.py` — `FlextOracleOicApi`, the public MRO facade over the composed service;
+   exported as the operational alias `oracle_oic`. Operations include `test_connection`,
+-  integration CRUD and lifecycle (`create_integration`, `activate_integration`,
+-  `deactivate_integration`, `update_integration`, `delete_integration`,
+-  `list_integrations`, `fetch_integration`), execution entry points
+-  (`execute_app_driven_orchestration`, `execute_scheduled_orchestration`,
+-  `execute_file_transfer`), monitoring (`fetch_health_status`,
+-  `fetch_performance_metrics`), and auth helpers (`fetch_auth_context`,
+-  `refresh_auth_token`, `validate_auth_token`).
+-- `service.py` / `services/` — the composed service class assembled from focused mixins:
+-  `auth`, `integration_crud`, `integration_lifecycle`, `monitoring`, `orchestration`,
+-  over a shared `base`.
+-- `ext_client.py` — `FlextOracleOicClient`, the lower-level OIC REST client: OAuth
+-  client-credentials flow, connections, lookups, packages, and paginated request
+-  handling built on the FLEXT API abstraction.
++  the reads and the lifecycle of an integration (`list_integrations`,
++  `fetch_integration`, `activate_integration`, `deactivate_integration`,
++  `execute_scheduled_orchestration`, `delete_integration`), and `list_connections`. An
++  operation exists only with an endpoint in the REST reference of Oracle.
++- `services/` — the composed service assembled from `integration_crud` and
++  `integration_lifecycle` over the shared `base.py`.
++- `ext_client.py` — `FlextOracleOicClient`, the lower-level OIC REST client: connections,
++  integrations, lookups, packages, and the paginated read, over the client of
++  `flext-api` and the credential of `flext-auth`.
+ - `main.py` / `__main__.py` — CLI entry point (`FlextOracleOicCli`, `main`).
+ - `config/oracle-oic.yaml` — execution parametrization (SSOT per ADR-005).
+ - Canonical facet facades: `c`, `m`, `p`, `t`, `u`, `s`, plus `settings`/`config`
