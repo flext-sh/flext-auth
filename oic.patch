@@ -229,7 +229,7 @@ index b0ed978..f0da0a8 100644
  s = FlextOracleOicServiceBase
  
 diff --git a/src/flext_oracle_oic/ext_client.py b/src/flext_oracle_oic/ext_client.py
-index 1e71185..bc1731e 100644
+index 1e71185..fc43aae 100644
 --- a/src/flext_oracle_oic/ext_client.py
 +++ b/src/flext_oracle_oic/ext_client.py
 @@ -11,15 +11,14 @@ SPDX-License-Identifier: MIT
@@ -575,7 +575,7 @@ index 1e71185..bc1731e 100644
 +            page = answer.value
 +            more = page.has_more
 +            if more is None:
-+                more = len(page.items) == page_size
++                more = len(page.items) >= page_size
 +            if (more and not page.items) or (page.items and page.items == previous):
 +                yield r[Sequence[t.JsonMapping]].fail(
 +                    f"The collection does not advance past record {offset}"
@@ -973,7 +973,7 @@ index d2c8be9..d262804 100644
              return u.json_mapping_adapter().validate_python({
                  **base_metrics,
 diff --git a/tests/unit/test_ext_client.py b/tests/unit/test_ext_client.py
-index 14e16f6..65e4478 100644
+index 14e16f6..28aa242 100644
 --- a/tests/unit/test_ext_client.py
 +++ b/tests/unit/test_ext_client.py
 @@ -8,6 +8,7 @@ SPDX-License-Identifier: MIT
@@ -984,7 +984,7 @@ index 14e16f6..65e4478 100644
  from http import HTTPStatus
  from urllib.parse import parse_qs
  
-@@ -57,72 +58,145 @@ class TestsFlextOracleOicExtClient:
+@@ -57,72 +58,147 @@ class TestsFlextOracleOicExtClient:
          )
  
      @staticmethod
@@ -1054,6 +1054,7 @@ index 14e16f6..65e4478 100644
 +        [
 +            ([("ab", True), ("c", False)], ["ab", "c"], [0, 2], None),
 +            ([("abcd", None), ("e", None)], ["abcd", "e"], [0, 4], None),
++            ([("abcdef", None), ("g", None)], ["abcdef", "g"], [0, 6], None),
 +            ([("abcd", None), ("", None)], ["abcd", ""], [0, 4], None),
 +            ([("", False)], [""], [0], None),
 +            ([("ab", True), ("", True)], ["ab"], [0, 2], "does not advance"),
@@ -1078,10 +1079,11 @@ index 14e16f6..65e4478 100644
 -        client = FlextOracleOicClient(
 -            connection_config=connection_config,
 -            auth_config=auth,
-+        """The flag of the page decides, and a page that is none is a failure."""
++        """The flag of the page decides, in both published spellings."""
 +        script: list[t.JsonValue] = []
 +        for ids, more in pages:
-+            page: t.JsonDict = {} if more is None else {"hasMore": more}
++            spelling = "has-more" if script else "hasMore"
++            page: t.JsonDict = {} if more is None else {spelling: more}
 +            script.append(
 +                page if ids is None else {**page, "items": [{"id": one} for one in ids]}
 +            )
@@ -1183,7 +1185,7 @@ index 14e16f6..65e4478 100644
  
      @staticmethod
      @FlextInfraTestRunner.nodes.mark.parametrize("endpoint", [""])
-@@ -164,6 +238,7 @@ class TestsFlextOracleOicExtClient:
+@@ -164,6 +240,7 @@ class TestsFlextOracleOicExtClient:
              ("DELETE", 200, 204, "/probe"),
              ("GET", 401, 200, "/probe"),
              ("GET", 200, 403, "/probe"),
@@ -1191,7 +1193,7 @@ index 14e16f6..65e4478 100644
              ("GET", 200, 200, "/invalid-json"),
              ("GET", 200, 200, "/binary"),
              ("GET", 200, 200, "/disconnect"),
-@@ -226,12 +301,15 @@ class TestsFlextOracleOicExtClient:
+@@ -226,12 +303,15 @@ class TestsFlextOracleOicExtClient:
              eq=expected_form,
          )
          if token_status != HTTPStatus.OK:

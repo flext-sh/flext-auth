@@ -1,0 +1,51 @@
+diff --git a/src/flext_meltano/services/declarative_tap.py b/src/flext_meltano/services/declarative_tap.py
+index 5ac5859..82c7dac 100644
+--- a/src/flext_meltano/services/declarative_tap.py
++++ b/src/flext_meltano/services/declarative_tap.py
+@@ -34,7 +34,7 @@ class FlextMeltanoDeclarativeTap:
+             """Run the Singer flat CLI (``--config/--discover/--catalog/--state``).
+ 
+             Returns:
+-                The resulting ``int``.
++                The code that the command chose, or zero when it ran to its end.
+ 
+             """
+             command = self._tap_class.get_singer_command()
+@@ -47,7 +47,7 @@ class FlextMeltanoDeclarativeTap:
+                 else {}
+             )
+             try:
+-                _ = command.main(
++                code = command.main(
+                     args=list(args),
+                     prog_name=prog_name,
+                     standalone_mode=False,
+@@ -58,7 +58,7 @@ class FlextMeltanoDeclarativeTap:
+                 # Singer installs process handlers even for an embedded CLI call.
+                 for signum, handler in handlers.items():
+                     signal.signal(signum, handler)
+-            return 0
++            return code if isinstance(code, int) else 0
+ 
+     @staticmethod
+     def _precedes(stream: Stream, value: t.JsonValue, start: t.JsonValue) -> bool:
+diff --git a/tests/unit/test_declarative_tap.py b/tests/unit/test_declarative_tap.py
+index 42d6442..73fac48 100644
+--- a/tests/unit/test_declarative_tap.py
++++ b/tests/unit/test_declarative_tap.py
+@@ -143,6 +143,15 @@ class TestsFlextMeltanoDeclarativeTap:
+         tm.that(metadata["name"], eq="tap-sample")
+         tm.that(metadata["version"], eq=__version__)
+ 
++    def test_a_refused_configuration_is_no_success(self, tmp_path: Path) -> None:
++        """A setting of the wrong type ends the command with a failure code."""
++        instance, config_path, buffer = self._setup(tmp_path)
++        config_path.write_text('{"base_dn": 1}')
++        with contextlib.redirect_stdout(buffer):
++            exit_code = instance.run_cli(["--config", str(config_path)], "tap-sample")
++        tm.that(exit_code, eq=1)
++        tm.that(buffer.getvalue(), eq="")
++
+     def test_sync_emits_fetched_record(self, tmp_path: Path) -> None:
+         """A flat ``--config`` run emits the fetcher's validated Singer record."""
+         instance, config_path, buffer = self._setup(tmp_path)
