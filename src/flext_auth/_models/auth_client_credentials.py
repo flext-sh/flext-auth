@@ -8,18 +8,21 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from types import MappingProxyType
+from typing import ClassVar
 from urllib.parse import urlsplit
 
-from flext_api import FlextApi, m
+from flext_api import m
 
-from flext_auth import c, p, t
+from flext_auth import c, t
 
 
 class FlextAuthModelsClientCredentials:
     """Client credentials grant model namespace."""
 
     class ClientCredentialsOptions(m.ArbitraryTypesModel):
-        """Client registration and transport of one token source."""
+        """Client registration of one token source."""
+
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(hide_input_in_errors=True)
 
         token_endpoint: str = m.Field(description="Token endpoint URL")
         client_id: t.NonEmptyStr = m.Field(description="Client identifier")
@@ -31,15 +34,12 @@ class FlextAuthModelsClientCredentials:
         )
         parameters: Mapping[str, str] = m.Field(
             default_factory=lambda: MappingProxyType[str, str]({}),
+            exclude=True,
+            repr=False,
             description="Issuer-specific form fields, such as audience",
         )
         expiry_leeway_seconds: t.NonNegativeInt = m.Field(
             default=30, description="Renew this long before the token expires"
-        )
-        requester: t.Port[p.Api.Requester] = m.Field(
-            default_factory=FlextApi,
-            exclude=True,
-            description="HTTP capability that reaches the token endpoint",
         )
 
         @m.field_validator("token_endpoint")

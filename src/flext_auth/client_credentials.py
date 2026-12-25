@@ -9,7 +9,10 @@ from __future__ import annotations
 import time
 from collections.abc import Mapping
 from threading import Lock
+from types import MappingProxyType
 from urllib.parse import quote_plus, urlencode
+
+from flext_api import FlextApi
 
 from flext_auth import c, m, p, r, s, t, u
 
@@ -21,9 +24,15 @@ class FlextAuthClientCredentials(s, m.Auth.ClientCredentialsOptions):
     minus the leeway; without a stated expiry it serves one call only.
     """
 
+    requester: t.Port[p.Api.Requester] = m.Field(
+        default_factory=FlextApi,
+        exclude=True,
+        description="HTTP capability that reaches the token endpoint",
+    )
+
     _header: Mapping[str, str] | None = m.PrivateAttr(default=None)
     _renew_at: float = m.PrivateAttr(default=0.0)
-    _lock: Lock = m.PrivateAttr(default_factory=Lock)
+    _token_lock: Lock = m.PrivateAttr(default_factory=Lock)
 
     def call_headers(self) -> p.Result[Mapping[str, str]]:
         """Return the bearer header, requesting a token only when needed.
@@ -32,7 +41,7 @@ class FlextAuthClientCredentials(s, m.Auth.ClientCredentialsOptions):
             The header, or the token endpoint failure; a failure is never cached.
 
         """
-        with self._lock:
+        with self._token_lock:
             if self._header is not None and time.monotonic() < self._renew_at:
                 return r[Mapping[str, str]].ok(self._header)
             requested_at = time.monotonic()
@@ -43,11 +52,11 @@ class FlextAuthClientCredentials(s, m.Auth.ClientCredentialsOptions):
     def _keep(
         self, grant: p.Auth.ClientCredentialsGrant, requested_at: float
     ) -> Mapping[str, str]:
-        self._header = {
+        self._header = MappingProxyType({
             c.Api.HEADER_AUTHORIZATION: (
                 f"{c.Auth.AuthorizationSchemes.BEARER} {grant.access_token}"
             )
-        }
+        })
         self._renew_at = (
             requested_at + (grant.expires_in or 0) - self.expiry_leeway_seconds
         )

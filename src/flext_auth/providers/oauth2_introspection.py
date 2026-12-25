@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping
-from urllib.parse import urlencode, urlparse
+from urllib.parse import quote_plus, urlencode, urlparse
 
 from flext_auth import c, m, p, r, t, u
 
@@ -65,8 +65,9 @@ class FlextAuthOAuth2Introspection:
                 "OAuth2 client_id and client_secret are required for"
                 " client_secret_basic",
             )
+        # RFC 6749, section 2.3.1: both halves are form-encoded first.
         headers["Authorization"] = u.Api.basic_authorization(
-            client_id, client_secret.get_secret_value()
+            quote_plus(client_id), quote_plus(client_secret.get_secret_value())
         )
         return r[Mapping[str, str]].ok(headers)
 
@@ -106,10 +107,14 @@ class FlextAuthOAuth2Introspection:
             return r[t.JsonMapping].fail(
                 f"OAuth2 introspection request failed with status {status}"
             )
-        return u.try_(
+        parsed = u.try_(
             lambda: u.json_mapping_adapter().validate_json(response.content),
             catch=c.EXC_VALIDATION_VALUE,
-        ).map_error(lambda error: f"OAuth2 introspection payload is not valid: {error}")
+        )
+        if parsed.failure:
+            # The parser error quotes the payload, which describes the identity.
+            return r[t.JsonMapping].fail("OAuth2 introspection answer is not JSON")
+        return parsed
 
     def _introspection_endpoint(self) -> p.Result[str]:
         for key in ("introspection_endpoint", "token_introspection_endpoint"):
