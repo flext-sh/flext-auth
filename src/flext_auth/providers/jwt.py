@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import MutableSequence
 from typing import override
 
-from flext_auth import p, r, t
+from flext_auth import FlextAuthSettings, c, p, r, t
 from flext_auth.providers import FlextAuthJwtTokenValidator, FlextAuthProvider
 
 
@@ -28,11 +28,22 @@ class FlextAuthJwtProvider(FlextAuthProvider, p.Auth.FlextAuthBaseProvider):
             configuration: Provider configuration mapping with scalar values.
 
         Returns:
-            A new JWT provider built from the supplied configuration.
+            A new JWT provider built from the supplied configuration; failure
+            when it brings no key that the settings would accept.
 
         """
+        try:
+            secret_key = FlextAuthSettings.AuthSettings.model_validate({
+                "secret_key": configuration.get("secret_key", "")
+            }).secret_key
+        except c.ValidationError as exc:
+            return r[p.Auth.FlextAuthBaseProvider].fail_op("JWT configuration", exc)
+        if not secret_key:
+            return r[p.Auth.FlextAuthBaseProvider].fail("JWT secret_key not configured")
         return r[p.Auth.FlextAuthBaseProvider].ok(
-            FlextAuthJwtProvider(settings=configuration),
+            FlextAuthJwtProvider(
+                settings={**configuration, "secret_key": secret_key.get_secret_value()}
+            ),
         )
 
     @property

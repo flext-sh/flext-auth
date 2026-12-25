@@ -37,7 +37,7 @@ class FlextAuthSettings(FlextSettings):
     )
 
     # mro-wkii.17.25: publish the owned settings model used by service contracts.
-    class AuthSettings(m.BaseModel):
+    class AuthSettings(m.BaseModel, validate_assignment=True):
         """Namespaced auth settings (JWT + session + hashing).
 
         Defaults live on the assignment side (checker-visible optional

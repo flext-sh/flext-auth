@@ -37,6 +37,20 @@ class TestsFlextAuthRegistryComposition:
         tm.that(rejected.error_data, eq=expected.error_data)
 
     @staticmethod
+    def test_the_provider_receives_the_submitted_password(
+        auth_api: p.Auth.Service,
+    ) -> None:
+        """A provider that checks the password accepts only the submitted one."""
+        tm.ok(
+            auth_api.register_provider("checked", TestsFlextAuthFixtures.OnePassword())
+        )
+        accepted = tm.ok(
+            auth_api.authenticate_with_provider("u", c.TEST_CREDENTIAL, "checked")
+        )
+        tm.that(accepted.identity_id, eq="u")
+        tm.fail(auth_api.authenticate_with_provider("u", "**********", "checked"))
+
+    @staticmethod
     def test_lookup_and_removal_preserve_core_failure_details(
         auth_api: p.Auth.Service,
     ) -> None:

@@ -187,6 +187,7 @@ from flext_cli import u
 from flext_auth import FlextAuthSettings
 
 # The same secret must generate and validate. Compare it, never print it.
+# False means that FLEXT_AUTH_AUTH__SECRET_KEY is not set: each instance made its own.
 first, second = FlextAuthSettings(), FlextAuthSettings()
 u.Cli.info(f"Same JWT secret: {first.Auth.secret_key == second.Auth.secret_key}")
 ```

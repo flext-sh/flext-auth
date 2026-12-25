@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import MutableSequence, Sequence
 from datetime import timedelta
 
-from flext_auth import c, m, p, r, s, u
+from flext_auth import c, m, p, r, s, t, u
 
 
 class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
@@ -213,7 +213,7 @@ class FlextAuthIdentityService(s, m.Auth.IdentityPortOptions):
             request = m.Auth.AuthIdentityRequest(
                 name=name,
                 contact=normalized_contact,
-                credential=credential,
+                credential=t.SecretStr(credential),
                 roles=user_roles,
             )
         except c.EXC_BROAD_IO_TYPE as exc:

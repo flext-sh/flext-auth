@@ -58,6 +58,7 @@ class FlextAuthModelsAuthResponse:
         )
         configuration: t.ConfigurationMapping | None = m.Field(
             default=None,
+            exclude=True,
             repr=False,
             description="Validated provider configuration.",
         )
