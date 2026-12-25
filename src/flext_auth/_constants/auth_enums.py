@@ -7,16 +7,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from enum import StrEnum, auto, unique
-from typing import ClassVar
 
 
 class FlextAuthConstantsAuthEnums:
     """Enumeration constants for tokens, providers, roles, and schemes."""
-
-    DEFAULT_ADMIN_USERNAME: ClassVar[str] = "admin"
-    DEFAULT_ADMIN_EMAIL: ClassVar[str] = "admin@example.com"
-    DEFAULT_ADMIN_CREDENTIAL: ClassVar[str] = "AdminPass123!"
-    DEFAULT_ADMIN_ROLES: ClassVar[tuple[str, ...]] = ("ADMIN",)
 
     @unique
     class ClientAuthentication(StrEnum):

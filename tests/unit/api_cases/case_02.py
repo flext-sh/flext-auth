@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_auth import FlextAuth, FlextAuthSettings
-from tests import m, tm
+from tests import FlextAuth, FlextAuthSettings, m, tm
 from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
 
 
@@ -19,7 +18,7 @@ class TestsFlextAuthApiCase02:
     @staticmethod
     def test_revoke_session() -> None:
         """Test revoking a session — authenticate_user creates a session."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         auth.register_user("revokeuser", "revoke@example.com", "RevokePass123!")
         auth_result = auth.authenticate_user("revokeuser", "RevokePass123!")
         tm.that(auth_result.success, eq=True)
@@ -36,7 +35,7 @@ class TestsFlextAuthApiCase02:
     @staticmethod
     def test_create_token_for_user() -> None:
         """Test that token creation fails — JWT provider not implemented."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         auth.register_user("tokenuser", "token@example.com", "TokenPass123!")
         user_result = auth.identity_service.identity_manager.fetch_user_by_username(
             "tokenuser",
@@ -50,7 +49,7 @@ class TestsFlextAuthApiCase02:
     @staticmethod
     def test_validate_token_with_bearer_prefix() -> None:
         """Test token validation — not implemented in JWT provider."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         register_result = auth.register_user(
             "beareruser",
             "bearer@example.com",
@@ -66,7 +65,7 @@ class TestsFlextAuthApiCase02:
     @staticmethod
     def test_duplicate_user_registration() -> None:
         """Test handling duplicate user registration."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         auth.register_user("dupuser", "dup@example.com", "DupPass123!")
         result = auth.register_user("dupuser", "dup2@example.com", "DupPass123!")
         tm.that(not result.success, eq=True)
@@ -78,7 +77,7 @@ class TestsFlextAuthApiCase02:
     @staticmethod
     def test_authentication_with_invalid_credentials() -> None:
         """Test authentication with wrong password."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         auth.register_user("authuser", "auth@example.com", "AuthPass123!")
         result = auth.authenticate_user("authuser", "WrongPassword123!")
         tm.that(not result.success, eq=True)
@@ -86,7 +85,7 @@ class TestsFlextAuthApiCase02:
     @staticmethod
     def test_get_nonexistent_user() -> None:
         """Test retrieving non-existent user."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         result = auth.identity_service.identity_manager.fetch_user_by_username(
             "nonexistent",
         )
@@ -97,27 +96,27 @@ class TestsFlextAuthApiCase02:
     @staticmethod
     def test_initialization_logging() -> None:
         """Test that initialization is logged."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         tm.that(hasattr(auth, "logger"), eq=True)
         tm.that(auth.logger, none=False)
 
     @staticmethod
     def test_handler_registration_logging() -> None:
         """Test that handler registration is logged."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         tm.that(auth, none=False)
 
     @staticmethod
     def test_provider_registry_initialization() -> None:
         """Test provider registry is initialized."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         tm.that(hasattr(auth, "registry"), eq=True)
         tm.that(auth.registry, none=False)
 
     @staticmethod
     def test_default_provider_name() -> None:
         """Test default provider is set to jwt."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         providers = auth.list_providers()
         tm.that(providers, has="jwt")
 

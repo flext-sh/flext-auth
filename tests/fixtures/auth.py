@@ -15,8 +15,8 @@ from typing import ClassVar, override
 
 import pytest
 
-from flext_auth import FlextAuth, FlextAuthSettings, config
-from flext_auth.providers import FlextAuthJwtProvider
+from tests import FlextAuth, FlextAuthSettings, config
+from tests import FlextAuthJwtProvider
 from tests import c, p, t, u
 
 

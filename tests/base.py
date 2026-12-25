@@ -10,8 +10,7 @@ from typing import override
 
 from flext_tests import FlextTestsServiceBase
 
-from flext_auth import m, p
-from tests import TestsFlextAuthSettings
+from tests import TestsFlextAuthSettings, m, p
 
 
 class TestsFlextAuthServiceBase(FlextTestsServiceBase):

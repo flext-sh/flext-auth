@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_auth import FlextAuth, FlextAuthSettings
-from tests import tm
+from tests import FlextAuth, FlextAuthSettings, tm
 from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
 
 
@@ -18,8 +17,8 @@ class TestsFlextAuthApiCase01:
 
     @staticmethod
     def test_auth_service_initialization_exposes_public_services() -> None:
-        """FlextAuth quick_start initializes the public service properties."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        """FlextAuth initializes the public service properties."""
+        auth = FlextAuth()
         tm.that(auth.identity_service, none=False)
         tm.that(auth.session_service, none=False)
         tm.that(auth.session_service, none=False)
@@ -28,7 +27,7 @@ class TestsFlextAuthApiCase01:
     @staticmethod
     def test_username_validation_processor() -> None:
         """Test username validation through processor."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         result_valid = auth.register_user(
             "validuser",
             "test@example.com",
@@ -42,7 +41,7 @@ class TestsFlextAuthApiCase01:
     @staticmethod
     def test_email_normalization_processor() -> None:
         """Test email normalization to lowercase."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         result = auth.register_user("testuser", "TEST@EXAMPLE.COM", "ValidPass123!")
         tm.that(result.success, eq=True)
         user_result = auth.identity_service.identity_manager.fetch_user_by_username(
@@ -55,7 +54,7 @@ class TestsFlextAuthApiCase01:
     @staticmethod
     def test_password_strength_validation_processor() -> None:
         """Test password strength validation."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         result = auth.register_user("user1", "user1@example.com", "weak")
         tm.that(not result.success, eq=True)
         tm.that(result.error, none=False)
@@ -68,14 +67,14 @@ class TestsFlextAuthApiCase01:
     @staticmethod
     def test_identity_service_operations() -> None:
         """Test that identity service operations work correctly."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         result = auth.register_user("cmduser", "cmd@example.com", "CmdPass123!")
         tm.that(result.success, eq=True)
 
     @staticmethod
     def test_query_handlers_registered() -> None:
         """Test that query handlers are registered with FlextBus."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         auth.register_user("queryuser", "query@example.com", "QueryPass123!")
         result = auth.identity_service.identity_manager.fetch_user_by_username(
             "queryuser",
@@ -85,14 +84,14 @@ class TestsFlextAuthApiCase01:
     @staticmethod
     def test_registry_lists_providers() -> None:
         """Registry exposes list_providers() returning a list."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         providers = auth.list_providers()
         tm.that(providers, is_=list)
 
     @staticmethod
     def test_username_index_management() -> None:
         """Test username index is maintained correctly."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         auth.register_user("indexuser", "index@example.com", "IndexPass123!")
         user_result = auth.identity_service.identity_manager.fetch_user_by_username(
             "indexuser",
@@ -102,7 +101,7 @@ class TestsFlextAuthApiCase01:
     @staticmethod
     def test_email_index_management() -> None:
         """Test email index is maintained correctly."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         auth.register_user("emailuser", "email@example.com", "EmailPass123!")
         user_result = auth.identity_service.identity_manager.fetch_user_by_username(
             "emailuser",
@@ -114,7 +113,7 @@ class TestsFlextAuthApiCase01:
     @staticmethod
     def test_user_sessions_index_management() -> None:
         """Test user sessions index is maintained."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         auth.register_user("sessionuser", "session@example.com", "SessionPass123!")
         auth_result = auth.authenticate_user("sessionuser", "SessionPass123!")
         tm.that(auth_result.success, eq=True)
@@ -134,7 +133,7 @@ class TestsFlextAuthApiCase01:
     @staticmethod
     def test_get_user_sessions() -> None:
         """Test retrieving all sessions for a user."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         auth.register_user("sessuser", "sess@example.com", "SessPass123!")
         auth_result = auth.authenticate_user("sessuser", "SessPass123!")
         tm.that(auth_result.success, eq=True)

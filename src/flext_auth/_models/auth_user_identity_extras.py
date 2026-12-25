@@ -10,8 +10,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import ClassVar
 
-import flext_api
-from flext_api import m
+from flext_api import m, u
 
 from flext_auth import t
 
@@ -54,7 +53,7 @@ class FlextAuthModelsAuthUserIdentityExtras:
             if isinstance(value, (str, bytes, bytearray)):
                 return []
             if isinstance(value, Sequence):
-                return flext_api.u.strict_str_sequence_adapter().validate_python(value)
+                return u.strict_str_sequence_adapter().validate_python(value)
             return []
 
         @m.field_validator("failed_attempts", mode="before")

@@ -9,7 +9,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import MutableSequence, Sequence
-from typing import Self
 
 from flext_core import FlextRegistry
 
@@ -47,7 +46,7 @@ class FlextAuth(FlextAuthApplicationService):
         elected_settings = (
             runtime_settings if runtime_settings is not None else FlextAuthSettings()
         )
-        identity_manager = u.Auth.FlextAuthUserManager()
+        identity_manager = u.Auth.user_manager()
         identity_service = FlextAuthIdentityService(
             identity_manager=identity_manager,
             runtime_settings=elected_settings,
@@ -58,7 +57,7 @@ class FlextAuth(FlextAuthApplicationService):
                 runtime_settings=elected_settings,
             ),
             user_manager=identity_manager,
-            session_manager=u.Auth.FlextAuthSessionManager(),
+            session_manager=u.Auth.session_manager(),
             runtime_settings=elected_settings,
         )
         super().__init__(
@@ -156,24 +155,6 @@ class FlextAuth(FlextAuthApplicationService):
                     provider_type(configuration),
                     configuration=configuration,
                 ).unwrap()
-
-    @classmethod
-    def quick_start(cls, *, create_admin_user: bool = True) -> Self:
-        """Compose the API and require requested admin provisioning to succeed.
-
-        Returns:
-            The composed authentication API.
-
-        """
-        auth = cls()
-        if create_admin_user:
-            auth.register_user(
-                c.Auth.DEFAULT_ADMIN_USERNAME,
-                c.Auth.DEFAULT_ADMIN_EMAIL,
-                c.Auth.DEFAULT_ADMIN_CREDENTIAL,
-                roles=c.Auth.DEFAULT_ADMIN_ROLES,
-            ).unwrap()
-        return auth
 
 
 auth: p.Auth.Service

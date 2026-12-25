@@ -317,7 +317,7 @@ class TestNewFeature:
     def test_new_functionality(self) -> None:
         # Arrange
         FlextAuth.reset_for_testing()
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
 
         # Act
         result = auth.register_user("test_user", "test@example.com", "SecurePass123!")
@@ -396,7 +396,7 @@ class AuthFlow:
 
 
 # Or using the public facade
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 auth.register_user("demo", "demo@example.com", "SecurePass123!")
 result = auth.authenticate_user("demo", "SecurePass123!")
 ```
@@ -424,7 +424,7 @@ from flext_auth import FlextAuth
 logging.basicConfig(level=logging.DEBUG)
 
 # Test specific functionality
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 result = auth.register_user("test", "test@example.com", "password123")
 u.Cli.info(f"Registration result: {result}")
 ```

@@ -1,5 +1,7 @@
 # flext-auth API Reference
 
+<!-- @flext-generated: full -->
+
 <!-- TOC START -->
 
 - [Source of Truth](#source-of-truth)
@@ -7,8 +9,6 @@
 - [Surface Summary](#surface-summary)
 
 <!-- TOC END -->
-
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
 This section is generated from public exports and real docstrings.
 
@@ -28,7 +28,7 @@ This section is generated from public exports and real docstrings.
 ## Surface Summary
 
 - Primary facades: `FlextAuthVersion`, `FlextAuthConfig`, `FlextAuthSettings`,
-  `FlextAuth`, `FlextAuthServiceBase`, `FlextAuthConstants` (+6 more)
-- Generated module pages: `10`
+  `FlextAuth`, `FlextAuthServiceBase`, `FlextAuthClientCredentials` (+7 more)
+- Generated module pages: `11`
 
 Back to [project docs](../index.md).

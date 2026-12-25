@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import time
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 
 from tests import FlextAuth, FlextAuthSettings, c, config, p, t, tm, u
 from tests.fixtures import TestsFlextAuthFixtures
@@ -21,9 +21,7 @@ from tests.fixtures import TestsFlextAuthFixtures
 class TestsFlextAuthKeycloakProvider:
     """Keycloak realm verification and scope enforcement via the composition root."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "reset_auth_singleton"
-    )
+    pytestmark = FlextInfraTestRunner.nodes.mark.usefixtures("reset_auth_singleton")
 
     @staticmethod
     def authorizer(issuer: str, audience: str) -> p.Auth.ScopedTokenAuthorizer:
@@ -83,7 +81,7 @@ class TestsFlextAuthKeycloakProvider:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "issuer",
         [
             "https://realm.invalid/realms/flext",
@@ -94,7 +92,7 @@ class TestsFlextAuthKeycloakProvider:
     def test_realm_settings_reject_unsafe_or_incomplete_issuers(issuer: str) -> None:
         """An issuer without audience, or plain http off loopback, is rejected."""
         audience = "" if issuer.startswith("https") else "flext-test-client"
-        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
             FlextAuthSettings.AuthSettings.KeycloakSettings(
                 issuer=issuer, audience=audience
             )
@@ -126,7 +124,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.that(provider.supports(), lacks=c.Auth.TokenTypes.REFRESH.value)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("scope", "claims"),
         [
             *(
@@ -155,7 +153,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.that(granted, contains=scope)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "claims",
         [
             *(
@@ -195,7 +193,7 @@ class TestsFlextAuthKeycloakProvider:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "required_scope",
         [rule.scope for rule in config.Auth.keycloak.scope_rules],
         ids=str,
@@ -250,7 +248,7 @@ class TestsFlextAuthKeycloakProvider:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("claims", "lifetime_seconds", "omit"),
         [
             ({}, -int(config.Auth.keycloak.leeway_seconds) - 60, ()),

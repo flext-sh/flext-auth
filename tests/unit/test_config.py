@@ -13,21 +13,27 @@ from __future__ import annotations
 
 from collections.abc import MutableMapping
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from pydantic_settings import EnvSettingsSource
 
-from flext_auth import FlextAuth, FlextAuthConfig, FlextAuthSettings
-from tests import TestsFlextAuthUtilities, c, m, t, tm
+from tests import (
+    FlextAuth,
+    FlextAuthConfig,
+    FlextAuthSettings,
+    TestsFlextAuthUtilities,
+    c,
+    m,
+    t,
+    tm,
+)
 
 
 class TestsFlextAuthConfig:
     """Behavioral contract for FlextAuthSettings and its consumers."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "reset_auth_singleton"
-    )
+    pytestmark = FlextInfraTestRunner.nodes.mark.usefixtures("reset_auth_singleton")
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def settings() -> FlextAuthSettings:
         """Provide the current global settings instance.
@@ -56,7 +62,7 @@ class TestsFlextAuthConfig:
         tm.that(settings.Auth.algorithm, is_=str)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("field_name", "expected"),
         [
             ("algorithm", c.Auth.DEFAULT_JWT_ALGORITHM),
@@ -114,7 +120,7 @@ class TestsFlextAuthConfig:
         tm.that(updated.Auth.hash_rounds, eq=12)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "overrides",
         [
             {"hash_rounds": c.Auth.HASH_ROUNDS_MIN - 1},
@@ -128,7 +134,7 @@ class TestsFlextAuthConfig:
         overrides: t.JsonMapping,
     ) -> None:
         """Values outside the declared bounds fail model validation."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError):
             FlextAuthSettings.model_validate({"Auth": overrides})
 
     @staticmethod
@@ -199,7 +205,7 @@ class TestsFlextAuthConfig:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("identity_id", ["", "   "])
+    @FlextInfraTestRunner.nodes.mark.parametrize("identity_id", ["", "   "])
     def test_create_token_rejects_blank_identity(
         settings: FlextAuthSettings,
         identity_id: str,
@@ -250,7 +256,7 @@ class TestsFlextAuthConfig:
         tm.ok(config.Auth is policy)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "invalid_policy",
         [
             {"unexpected_policy": True},
@@ -264,7 +270,7 @@ class TestsFlextAuthConfig:
         """Malformed policy fails at the public config boundary without coercion."""
         with (
             FlextAuthConfig.singleton_disabled(),
-            flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError),
+            FlextInfraTestRunner.nodes.raises(m.ValidationError),
         ):
             FlextAuthConfig.model_validate({"Auth": invalid_policy})
 
@@ -292,9 +298,7 @@ class TestsFlextAuthConfig:
         tm.that(config.Auth.oauth2.flows, eq=original.oauth2.flows)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "nested_environment", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("nested_environment", [False, True])
     def test_yaml_policy_keeps_environment_and_parameter_precedence(
         *,
         nested_environment: bool,
