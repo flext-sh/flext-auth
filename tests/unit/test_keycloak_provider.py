@@ -2,7 +2,8 @@
 
 Every token is signed by a real realm whose signing keys are served over HTTP,
 so verification runs the production key-fetch and signature path. Each
-rejection asserts the failure the owning check declares.
+rejection asserts the failure and the code the owning check declares, because a
+transport maps the code to its own answer (ADR-041 Decision 6).
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 import time
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 
 from tests import FlextAuth, FlextAuthSettings, c, config, p, t, tm, u
 from tests.fixtures import TestsFlextAuthFixtures
@@ -21,9 +22,7 @@ from tests.fixtures import TestsFlextAuthFixtures
 class TestsFlextAuthKeycloakProvider:
     """Keycloak realm verification and scope enforcement via the composition root."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "reset_auth_singleton"
-    )
+    pytestmark = FlextInfraTestRunner.nodes.mark.usefixtures("reset_auth_singleton")
 
     @staticmethod
     def authorizer(issuer: str, audience: str) -> p.Auth.ScopedTokenAuthorizer:
@@ -83,7 +82,7 @@ class TestsFlextAuthKeycloakProvider:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "issuer",
         [
             "https://realm.invalid/realms/flext",
@@ -94,7 +93,7 @@ class TestsFlextAuthKeycloakProvider:
     def test_realm_settings_reject_unsafe_or_incomplete_issuers(issuer: str) -> None:
         """An issuer without audience, or plain http off loopback, is rejected."""
         audience = "" if issuer.startswith("https") else "flext-test-client"
-        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
             FlextAuthSettings.AuthSettings.KeycloakSettings(
                 issuer=issuer, audience=audience
             )
@@ -126,7 +125,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.that(provider.supports(), lacks=c.Auth.TokenTypes.REFRESH.value)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("scope", "claims"),
         [
             *(
@@ -155,7 +154,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.that(granted, contains=scope)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "claims",
         [
             *(
@@ -192,10 +191,11 @@ class TestsFlextAuthKeycloakProvider:
                 keycloak_realm.bearer(claims), required_scope=rule.scope
             ),
             has=c.Auth.KEYCLOAK_MISSING_SCOPE,
+            code=c.ErrorCode.AUTHORIZATION_ERROR,
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "required_scope",
         [rule.scope for rule in config.Auth.keycloak.scope_rules],
         ids=str,
@@ -247,10 +247,11 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(keycloak_realm.bearer({"groups": "not-a-list"})),
             has="Keycloak claim validation",
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("claims", "lifetime_seconds", "omit"),
         [
             ({}, -int(config.Auth.keycloak.leeway_seconds) - 60, ()),
@@ -292,6 +293,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(bearer, required_scope=rule.scope),
             has=c.Auth.KEYCLOAK_REJECTED_CREDENTIAL,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
@@ -308,6 +310,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(bearer, required_scope=rule.scope),
             has=c.Auth.KEYCLOAK_NOT_ACCESS_CREDENTIAL,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
@@ -324,6 +327,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(bearer, required_scope=rule.scope),
             has=c.Auth.KEYCLOAK_REJECTED_CREDENTIAL,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
@@ -339,6 +343,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(bearer, required_scope=rule.scope),
             has=c.Auth.KEYCLOAK_REJECTED_CREDENTIAL,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
@@ -359,6 +364,7 @@ class TestsFlextAuthKeycloakProvider:
                 required_scope=rule.scope,
             ),
             has=c.Auth.KEYCLOAK_REJECTED_CREDENTIAL,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )
 
     @staticmethod
@@ -377,6 +383,7 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize(bearer),
             has=c.Auth.KEYCLOAK_SIGNING_KEYS_UNAVAILABLE,
+            code=c.ErrorCode.EXTERNAL_SERVICE_ERROR,
         )
 
     @staticmethod
@@ -389,4 +396,5 @@ class TestsFlextAuthKeycloakProvider:
         tm.fail(
             provider.authorize("Basic opaque-credential"),
             has=c.Auth.KEYCLOAK_MISSING_BEARER,
+            code=c.ErrorCode.AUTHENTICATION_ERROR,
         )

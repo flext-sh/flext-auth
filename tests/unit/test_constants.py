@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 from enum import StrEnum
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 
 from tests import c, t, tm
 
@@ -24,9 +24,7 @@ from tests import c, t, tm
 class TestsFlextAuthConstants:
     """Public-contract behavior of the FlextAuthConstants facade."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "reset_auth_singleton"
-    )
+    pytestmark = FlextInfraTestRunner.nodes.mark.usefixtures("reset_auth_singleton")
 
     # ----- Composition reachability (observable, not structural) -----
 
@@ -35,13 +33,13 @@ class TestsFlextAuthConstants:
         """Test auth default timeout is derived from core timeout."""
         tm.that(
             float(c.DEFAULT_TIMEOUT_SECONDS),
-            eq=flext_infra.FlextInfraTestRunner.nodes.approx(c.Auth.DEFAULT_TIMEOUT),
+            eq=FlextInfraTestRunner.nodes.approx(c.Auth.DEFAULT_TIMEOUT),
         )
 
     # ----- Published scalar values (the public contract) -----
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("value", "expected"),
         [
             (c.Auth.JWT_DEFAULT_ALGORITHM, c.Auth.Algorithms.HS256),
@@ -132,7 +130,7 @@ class TestsFlextAuthConstants:
         tm.that(value, eq=expected)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("code", "expected"),
         [
             (c.Auth.ERROR_INVALID_CREDENTIALS, "INVALID_CREDENTIALS"),
@@ -150,7 +148,7 @@ class TestsFlextAuthConstants:
     # ----- StrEnum behavior: string identity + membership -----
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("member", "expected"),
         [
             (c.Auth.TokenTypes.ACCESS, "access"),
@@ -190,7 +188,7 @@ class TestsFlextAuthConstants:
         tm.that(member.value, eq=expected)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "enum_cls",
         [
             c.Auth.TokenTypes,
@@ -210,7 +208,7 @@ class TestsFlextAuthConstants:
     # ----- Derivation invariants: frozensets mirror their StrEnum -----
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("valid_set", "enum_cls"),
         [
             (c.Auth.VALID_TOKEN_TYPES, c.Auth.TokenTypes),
@@ -239,7 +237,7 @@ class TestsFlextAuthConstants:
     # ----- Ordering invariants between related bounds -----
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("low", "high"),
         [
             (
@@ -264,7 +262,7 @@ class TestsFlextAuthConstants:
     # ----- Immutability guarantees of exposed collections -----
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "valid_set",
         [
             c.Auth.VALID_TOKEN_TYPES,
@@ -282,7 +280,7 @@ class TestsFlextAuthConstants:
         tm.fail(hasattr(valid_set, "add"))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "mapping",
         [c.Auth.VALIDATION_LIMITS, c.Auth.SUCCESS_AUTH_RESPONSE],
     )
@@ -295,7 +293,7 @@ class TestsFlextAuthConstants:
     # ----- Mapping contract: required keys and payload shape -----
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "key",
         ["MAX_USERNAME_LENGTH", "MIN_PASSWORD_LENGTH", "DEFAULT_TIMEOUT"],
     )

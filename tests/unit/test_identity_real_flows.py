@@ -6,21 +6,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 
-from flext_auth import FlextAuth, FlextAuthSettings, u
-from tests import c, tm
+from tests import FlextAuth, FlextAuthSettings, c, tm, u
 
 
 class TestsFlextAuthIdentityRealFlows:
     """Credential mutations and access state survive a fresh public read."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "reset_auth_singleton"
-    )
+    pytestmark = FlextInfraTestRunner.nodes.mark.usefixtures("reset_auth_singleton")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         c.ContextScope.OPERATION, ["change", "reset", "access"]
     )
     def test_persisted_credential_and_access_state(operation: str) -> None:
@@ -79,7 +76,7 @@ class TestsFlextAuthIdentityRealFlows:
         tm.that(tm.ok(manager.fetch_user(identity.unique_id)).failed_attempts, eq=1)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         (c.ContextScope.OPERATION, "failure"),
         [
             ("change", "incorrect"),
@@ -93,7 +90,7 @@ class TestsFlextAuthIdentityRealFlows:
         operation: str, failure: str
     ) -> None:
         """Rejected changes preserve the real credential and lookup diagnostics."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         identity = auth.register_user(
             "identity-flow-user", "identity-flow@example.com", c.TEST_CREDENTIAL
         ).unwrap()
@@ -140,7 +137,7 @@ class TestsFlextAuthIdentityRealFlows:
     @staticmethod
     def test_invalid_stored_hash_preserves_verification_exception() -> None:
         """The real bcrypt failure survives authentication and change boundaries."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         identity = auth.register_user(
             "identity-flow-user", "identity-flow@example.com", c.TEST_CREDENTIAL
         ).unwrap()
@@ -173,7 +170,7 @@ class TestsFlextAuthIdentityRealFlows:
     @staticmethod
     def test_invalid_update_preserves_stored_identity() -> None:
         """Rejected data leaves the stored identity and credential usable."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         registered = auth.register_user(
             "atomic-update-user", "atomic-update@example.com", c.TEST_CREDENTIAL
         ).unwrap()

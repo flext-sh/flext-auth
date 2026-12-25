@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from flext_auth import FlextAuth, FlextAuthSettings
-from tests import c, tm
+from tests import FlextAuth, FlextAuthSettings, c, tm
 from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
 
 
@@ -69,32 +68,16 @@ class TestsFlextAuthApiCase05:
         tm.that((logout_result.error or ""), has="not found")
 
     @staticmethod
-    def test_flext_auth_quick_start_default() -> None:
-        """Test FlextAuth.quick_start() with default parameters."""
-        auth = FlextAuth.quick_start()
-        tm.that(auth, is_=FlextAuth)
-        tm.that(auth.settings, none=False)
-        tm.that(auth.registry, none=False)
-
-    @staticmethod
-    def test_flext_auth_quick_start_no_admin_user() -> None:
-        """Test FlextAuth.quick_start() without creating admin user."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+    def test_new_service_knows_no_user() -> None:
+        """A new service has no user, an administrator included."""
+        auth = FlextAuth()
         tm.that(auth, is_=FlextAuth)
         nonexistent_result = (
-            auth.identity_service.identity_manager.fetch_user_by_username(
-                "nonexistent_user",
-            )
+            auth.identity_service.identity_manager.fetch_user_by_username("admin")
         )
         tm.ok(not nonexistent_result.success)
         tm.that(nonexistent_result.error, none=False)
         tm.that((nonexistent_result.error or "").lower(), has="not found")
-
-    @staticmethod
-    def test_flext_auth_quick_start_custom_admin_creation() -> None:
-        """Test FlextAuth.quick_start() with admin creation."""
-        auth = FlextAuth.quick_start(create_admin_user=True)
-        tm.that(auth, is_=FlextAuth)
 
     @staticmethod
     def test_flext_auth_config_creation_failure() -> None:
@@ -104,19 +87,6 @@ class TestsFlextAuthApiCase05:
             tm.that(auth.config, none=False)
         except RuntimeError as e:
             pytest.fail(f"FlextAuth creation failed with RuntimeError: {e}")
-
-    @staticmethod
-    def test_quick_start_admin_creation_failure() -> None:
-        """Test quick_start with admin creation (reserved for future)."""
-        auth = FlextAuth.quick_start(create_admin_user=True)
-        tm.that(auth, is_=FlextAuth)
-
-    @staticmethod
-    def test_quick_start_general_failure() -> None:
-        """Test quick_start general path."""
-        auth = FlextAuth.quick_start(create_admin_user=True)
-        tm.that(auth, none=False)
-        tm.that(auth, is_=FlextAuth)
 
     @staticmethod
     def test_flext_auth_initialization_with_overrides() -> None:

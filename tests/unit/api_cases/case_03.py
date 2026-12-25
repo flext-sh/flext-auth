@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import secrets
 
-from flext_auth import FlextAuth, FlextAuthSettings
-from tests import c, m, tm
+from tests import FlextAuth, FlextAuthSettings, c, m, tm
 from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
 
 

@@ -74,7 +74,7 @@ from flext_cli import u
 from flext_auth import FlextAuth
 
 # Initialize authentication service
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 
 # Secrets come from the environment, never inline literals
 password = os.environ["FLEXT_DEMO_PASSWORD"]
@@ -100,7 +100,7 @@ from flext_cli import u
 
 from flext_auth import FlextAuth
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 
 # Authenticate user
 auth_result = auth.authenticate_user("alice", "secure123")
@@ -121,7 +121,7 @@ from flext_cli import u
 
 from flext_auth import FlextAuth
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 
 # Create a token via authentication
 token_result = auth.create_token("identity-id")
@@ -212,7 +212,7 @@ from flext_core import p, r
 
 from flext_auth import FlextAuth, c
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 
 
 def process_authentication_workflow(username: str, password: str) -> p.Result[p.Dict]:
@@ -276,7 +276,7 @@ from flext_cli import u
 
 from flext_auth import FlextAuth, c
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 
 # Create an identity through the service
 result = auth.register_user(
@@ -331,7 +331,7 @@ from flext_auth import FlextAuth
 
 def test_authentication_workflow() -> None:
     """Test complete authentication workflow."""
-    auth = FlextAuth.quick_start(create_admin_user=False)
+    auth = FlextAuth()
 
     # Register test user
     register_result = auth.register_user(
