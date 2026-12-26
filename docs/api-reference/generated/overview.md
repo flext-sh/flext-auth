@@ -1,12 +1,12 @@
 # flext-auth API Overview
 
+<!-- @flext-generated: full -->
+
 <!-- TOC START -->
 
 - [Next Pages](#next-pages)
 
 <!-- TOC END -->
-
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
 - Package: `flext_auth`
 - Version: `0.12.0`
@@ -21,14 +21,14 @@
 - Keywords: `authentication`, `authorization`, `enterprise`, `flext`, `jwt`, `security`,
   `typed`
 - Main facades: `FlextAuthVersion`, `FlextAuthConfig`, `FlextAuthSettings`, `FlextAuth`,
-  `FlextAuthServiceBase`, `FlextAuthConstants`, `FlextAuthModels`, `FlextAuthProtocols`
-  (+4 more)
+  `FlextAuthServiceBase`, `FlextAuthClientCredentials`, `FlextAuthConstants`,
+  `FlextAuthModels` (+5 more)
 - Alias exports: `s`, `c`, `m`, `p`, `t`, `u`, `d`, `e`, `h`, `r`, `x`
 - Public symbol exports: `FlextAuthVersion`, `FlextAuthConfig`, `config`,
   `FlextAuthSettings`, `settings`, `FlextAuth`, `auth`, `FlextAuthServiceBase`, `main`,
-  `FlextAuthConstants` (+6 more)
+  `FlextAuthClientCredentials` (+7 more)
 - Exported module shortcuts: *none*
-- Generated module pages: `10`
+- Generated module pages: `11`
 
 ## Next Pages
 

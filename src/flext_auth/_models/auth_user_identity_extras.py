@@ -10,8 +10,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import ClassVar
 
-import flext_api
-from flext_api import m
+from flext_api import m, u
 
 from flext_auth import t
 
@@ -31,7 +30,7 @@ class FlextAuthModelsAuthUserIdentityExtras:
         failed_attempts: int | None = None
         locked_until: datetime | None = None
         last_access: datetime | None = None
-        token: str | None = None
+        token: str | None = m.Field(default=None, repr=False)
         session_id: str | None = None
 
         @m.field_validator("roles", "permissions", mode="before")
@@ -54,7 +53,7 @@ class FlextAuthModelsAuthUserIdentityExtras:
             if isinstance(value, (str, bytes, bytearray)):
                 return []
             if isinstance(value, Sequence):
-                return flext_api.u.strict_str_sequence_adapter().validate_python(value)
+                return u.strict_str_sequence_adapter().validate_python(value)
             return []
 
         @m.field_validator("failed_attempts", mode="before")

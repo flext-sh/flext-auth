@@ -47,7 +47,7 @@ documentation.
 ```python
 from flext_auth import FlextAuth, c
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 result = auth.register_user(c.ContextScope.USER, "invalid-email", "weak")
 # Returns failure result
 ```
@@ -62,7 +62,7 @@ result = auth.register_user(c.ContextScope.USER, "invalid-email", "weak")
 
 from flext_auth import FlextAuth
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 result = auth.register_user(c.ContextScope.USER, "<user@example.com>", "password123")
 
 1. **Password Requirements**:
@@ -70,7 +70,7 @@ result = auth.register_user(c.ContextScope.USER, "<user@example.com>", "password
 ```python
 from flext_auth import FlextAuth, c
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 result = auth.register_user(
     c.ContextScope.USER, "user@example.com", "SecurePassword123!"
 )
@@ -83,7 +83,7 @@ from flext_cli import u
 
 from flext_auth import FlextAuth
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 existing_user = auth.identity_service.identity_manager.fetch_user_by_username(
     "username",
 )
@@ -98,7 +98,7 @@ if existing_user.success:
 ```python
 from flext_auth import FlextAuth, c
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 auth.register_user(c.ContextScope.USER, "user@example.com", "password123")
 auth_result = auth.authenticate_user(c.ContextScope.USER, "password123")
 # Returns failure even with correct credentials
@@ -111,7 +111,7 @@ from flext_cli import u
 
 from flext_auth import FlextAuth, c
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 auth.register_user(c.ContextScope.USER, "user@example.com", "password123")
 
 # Check if user exists
@@ -140,7 +140,7 @@ else:
 ```python
 from flext_auth import FlextAuth, c
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 registered = auth.register_user(c.ContextScope.USER, "user@example.com", "password123")
 if registered.success:
     token_result = auth.create_token(registered.unwrap().unique_id)
@@ -186,9 +186,10 @@ from flext_cli import u
 
 from flext_auth import FlextAuthSettings
 
-# Ensure same secret key is used for generation and validation
-settings = FlextAuthSettings()
-u.Cli.info(f"JWT Secret: {settings.Auth.secret_key}")
+# The same secret must generate and validate. Compare it, never print it.
+# False means that FLEXT_AUTH_AUTH__SECRET_KEY is not set: each instance made its own.
+first, second = FlextAuthSettings(), FlextAuthSettings()
+u.Cli.info(f"Same JWT secret: {first.Auth.secret_key == second.Auth.secret_key}")
 ```
 
 ---
@@ -337,7 +338,7 @@ from flext_cli import u
 
 from flext_auth import FlextAuth, FlextAuthSettings
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 registered = auth.register_user("bench", "bench@example.com", "password123")
 identity = registered.unwrap()
 
@@ -390,7 +391,7 @@ memory_mb = process.memory_info().rss / 1024 / 1024
 u.Cli.info(f"Memory usage: {memory_mb:.1f} MB")
 
 # Clean expired sessions and report how many were removed
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 cleanup_result = auth.session_service.cleanup_expired_sessions()
 session_count = cleanup_result.unwrap() if cleanup_result.success else 0
 u.Cli.info(f"Expired sessions removed: {session_count}")
@@ -445,7 +446,7 @@ def find_user(username: str) -> p.Result[p.Auth.Identity | None]:
 ```python
 from flext_auth import FlextAuth, c, p
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 # Specify generic type for r
 result: p.Result[p.Auth.Identity] = auth.register_user(
     c.ContextScope.USER, "user@example.com", "password123"
@@ -539,7 +540,7 @@ from flext_auth import FlextAuth
 logging.basicConfig(level=logging.DEBUG)
 
 # Test authentication with debug output
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 result = auth.register_user("debug", "debug@example.com", "password123")
 ```
 
@@ -552,7 +553,7 @@ from flext_cli import u
 
 from flext_auth import FlextAuth, c
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 result = auth.authenticate_user(c.ContextScope.USER, "wrong_password")
 if result.failure:
     u.Cli.info(f"Error: {result.error}")

@@ -65,7 +65,9 @@ class FlextAuthModelsClientCredentials:
     class ClientCredentialsGrant(m.FlexibleInternalModel):
         """Successful token endpoint answer (RFC 6749, section 5.1)."""
 
-        access_token: t.NonEmptyStr = m.Field(description="Issued access token")
+        access_token: t.NonEmptyStr = m.Field(
+            description="Issued access token", repr=False
+        )
         token_type: str = m.Field(
             pattern=r"^[Bb][Ee][Aa][Rr][Ee][Rr]$",
             description="Only bearer tokens are usable",

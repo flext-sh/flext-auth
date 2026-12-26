@@ -9,8 +9,7 @@ from __future__ import annotations
 import threading
 from threading import Thread
 
-from flext_auth import FlextAuth
-from tests import c, tm
+from tests import FlextAuth, c, tm
 from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
 
 
@@ -52,7 +51,7 @@ class TestsFlextAuthApiCase11:
     @staticmethod
     def test_public_api_create_token_for_registered_user() -> None:
         """Test public api create token for registered user."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         registered = auth.register_user(
             username="public-api-token-user",
             email="public-api-token-user@example.com",
@@ -67,7 +66,7 @@ class TestsFlextAuthApiCase11:
     @staticmethod
     def test_public_api_validate_token_success() -> None:
         """Test public api validate token success."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         registered = auth.register_user(
             username="public-api-validate-user",
             email="public-api-validate-user@example.com",
@@ -84,6 +83,6 @@ class TestsFlextAuthApiCase11:
     @staticmethod
     def test_public_api_validate_token_failure() -> None:
         """Test public api validate token failure."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         validation_result = auth.session_service.validate_token("invalid.jwt.token")
         tm.fail(validation_result)

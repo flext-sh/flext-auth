@@ -12,11 +12,13 @@ from uuid import uuid4
 
 from flext_api import r, u
 
-from flext_auth import m, p, t
+from flext_auth import m, p
 from flext_auth._utilities._managers import FlextAuthUserManagerWrite
 
 if TYPE_CHECKING:
     from datetime import datetime
+
+    from flext_auth import t
 
 
 class FlextAuthUserManagerCreate(FlextAuthUserManagerWrite):

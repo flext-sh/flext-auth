@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Final
 
-from flext_auth import FlextAuth
-from tests import c, p, t, tm
+from tests import FlextAuth, c, p, t, tm
 
 
 class TestsFlextAuthApiTestDataHelper:

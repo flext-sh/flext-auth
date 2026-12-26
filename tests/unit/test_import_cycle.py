@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import sys
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 
 from tests import tm, u
 
@@ -21,8 +21,8 @@ class TestsFlextAuthImportCycle:
     """Models stay below utilities: no model imports ``u`` at runtime."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "code",
         [
             "from flext_auth import u, m\nprint(u.__name__, m.__name__)\n",

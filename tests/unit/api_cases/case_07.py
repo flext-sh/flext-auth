@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_auth import FlextAuth
-from tests import c, tm
+from tests import FlextAuth, c, tm
 from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
 
 
@@ -110,13 +109,6 @@ class TestsFlextAuthApiCase07:
         auth = FlextAuth()
         cleanup_result = auth.session_service.cleanup_expired_sessions()
         tm.that(cleanup_result.success, is_=bool)
-
-    @staticmethod
-    def test_quick_start_without_admin_creation() -> None:
-        """Test quick_start class method without admin creation."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
-        tm.that(auth, is_=FlextAuth)
-        tm.that(auth.settings, none=False)
 
     @staticmethod
     def test_get_config_method() -> None:

@@ -10,7 +10,7 @@ from typing import Final
 
 from flext_tests import c as flext_tests_c
 
-from flext_auth import FlextAuthConstants
+from tests import FlextAuthConstants
 
 
 class TestsFlextAuthConstants(FlextAuthConstants):
