@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from urllib.parse import urlsplit
 
-from flext_api import FlextApi, m
+from flext_api import m
 
 from flext_auth import c, p, t
 
@@ -37,7 +37,6 @@ class FlextAuthModelsClientCredentials:
             default=30, description="Renew this long before the token expires"
         )
         requester: t.Port[p.Api.Requester] = m.Field(
-            default_factory=FlextApi,
             exclude=True,
             description="HTTP capability that reaches the token endpoint",
         )
