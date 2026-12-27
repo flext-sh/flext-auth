@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping
-from urllib.parse import urlencode, urlparse
+from urllib.parse import quote_plus, urlencode, urlparse
 
 from flext_auth import c, m, p, r, t, u
 
@@ -65,8 +65,9 @@ class FlextAuthOAuth2Introspection:
                 "OAuth2 client_id and client_secret are required for"
                 " client_secret_basic",
             )
+        # RFC 6749, section 2.3.1: both halves are form-encoded first.
         headers["Authorization"] = u.Api.basic_authorization(
-            client_id, client_secret.get_secret_value()
+            quote_plus(client_id), quote_plus(client_secret.get_secret_value())
         )
         return r[Mapping[str, str]].ok(headers)
 
