@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import override
 
 from flext_auth import c, m, p, r, t, u
@@ -40,12 +40,63 @@ class FlextAuthOAuth2Tokens(
         access_token = credentials.get("access_token")
         if not isinstance(access_token, str) or not access_token:
             return r[p.Auth.Token].fail("OAuth2 authentication needs an access_token")
-        return self.validate_token(access_token).map(
-            lambda identity: m.Auth.AuthSession(
-                identity_id=identity.unique_id,
-                token=access_token,
-                token_type=c.Auth.TokenTypes.BEARER.value,
-                expires_at=u.generate_datetime_utc() + timedelta(hours=1),
+        return self._validated_claims(access_token).flat_map(
+            lambda claims: self._identity(claims).flat_map(
+                lambda identity: self._session_expiry(claims).map(
+                    lambda expires_at: m.Auth.AuthSession(
+                        identity_id=identity.unique_id,
+                        token=access_token,
+                        token_type=c.Auth.TokenTypes.BEARER.value,
+                        expires_at=expires_at,
+                    )
+                )
+            )
+        )
+
+    @staticmethod
+    def _session_expiry(claims: t.JsonMapping) -> p.Result[datetime]:
+        """End the session with its token.
+
+        Returns:
+            The instant the issuer states in ``exp``, or one hour from now when it
+            states none, which RFC 7662 allows; failure when ``exp`` is no instant.
+
+        """
+        expiry = claims.get("exp")
+        if expiry is None:
+            return r[datetime].ok(u.generate_datetime_utc() + timedelta(hours=1))
+        if isinstance(expiry, bool) or not isinstance(expiry, (int, float)):
+            return r[datetime].fail("OAuth2 token exp is not a number")
+        return u.try_(
+            lambda: datetime.fromtimestamp(expiry, UTC),
+            catch=(*c.EXC_OS_VALUE, OverflowError),
+        ).map_error(lambda _: "OAuth2 token exp is out of range")
+
+    @staticmethod
+    def _identity(claims: t.JsonMapping) -> p.Result[p.Auth.AuthIdentity]:
+        return r[p.Auth.AuthIdentity].from_validation(
+            {
+                **claims,
+                c.Auth.KEY_CONTACT_DOMAIN: c.Auth.DEFAULT_OAUTH_CONTACT_DOMAIN,
+            },
+            m.Auth.AuthIdentity,
+        )
+
+    def _validated_claims(self, token: str) -> p.Result[t.JsonMapping]:
+        """Read the claims of one valid token.
+
+        Returns:
+            The introspection answer of an active token, or the verified claims
+            when no introspection endpoint is configured.
+
+        """
+        if self._introspection_endpoint().failure:
+            return self._decode_token_claims(token)
+        return self._introspect_token(token).flat_map(
+            lambda claims: (
+                r[t.JsonMapping].ok(claims)
+                if claims.get("active") is True
+                else r[t.JsonMapping].fail("OAuth2 token is inactive")
             )
         )
 
@@ -131,32 +182,7 @@ class FlextAuthOAuth2Tokens(
             or identity mapping fails.
 
         """
-        introspection_endpoint_result = self._introspection_endpoint()
-        if introspection_endpoint_result.success:
-            introspection_result = self._introspect_token(token)
-            if introspection_result.failure:
-                return r[p.Auth.AuthIdentity].from_failure(introspection_result)
-            active_value = introspection_result.value.get("active")
-            is_active = active_value if isinstance(active_value, bool) else False
-            if not is_active:
-                return r[p.Auth.AuthIdentity].fail("OAuth2 token is inactive")
-            return r[p.Auth.AuthIdentity].from_validation(
-                {
-                    **introspection_result.value,
-                    c.Auth.KEY_CONTACT_DOMAIN: c.Auth.DEFAULT_OAUTH_CONTACT_DOMAIN,
-                },
-                m.Auth.AuthIdentity,
-            )
-        claims_result = self._decode_token_claims(token)
-        if claims_result.failure:
-            return r[p.Auth.AuthIdentity].from_failure(claims_result)
-        return r[p.Auth.AuthIdentity].from_validation(
-            {
-                **claims_result.value,
-                c.Auth.KEY_CONTACT_DOMAIN: c.Auth.DEFAULT_OAUTH_CONTACT_DOMAIN,
-            },
-            m.Auth.AuthIdentity,
-        )
+        return self._validated_claims(token).flat_map(self._identity)
 
 
 __all__: list[str] = ["FlextAuthOAuth2Tokens"]
