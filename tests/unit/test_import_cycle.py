@@ -37,3 +37,18 @@ class TestsFlextAuthImportCycle:
             ).map(lambda out: out.stdout.strip()),
         )
         tm.that(reported.split(), eq=["FlextAuthUtilities", "FlextAuthModels"])
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_letters_do_not_load_the_http_library() -> None:
+        """A fresh interpreter opens every letter without the HTTP library."""
+        code = (
+            "import sys\n"
+            "from flext_auth import c, m, p, t, u\n"
+            "_ = (c.Auth, m.Auth, p.Auth, t.Auth, u.Auth)\n"
+            "print('httpx2' in sys.modules)\n"
+        )
+        loaded = tm.ok(
+            u.Cli.run([sys.executable, "-c", code]).map(lambda out: out.stdout.strip())
+        )
+        tm.that(loaded, eq="False")

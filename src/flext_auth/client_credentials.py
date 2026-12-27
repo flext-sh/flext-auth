@@ -11,6 +11,8 @@ from collections.abc import Mapping
 from threading import Lock
 from urllib.parse import quote_plus, urlencode
 
+from flext_api import FlextApi
+
 from flext_auth import c, m, p, r, s, t, u
 
 
@@ -21,6 +23,11 @@ class FlextAuthClientCredentials(s, m.Auth.ClientCredentialsOptions):
     minus the leeway; without a stated expiry it serves one call only.
     """
 
+    requester: t.Port[p.Api.Requester] = m.Field(
+        default_factory=FlextApi,
+        exclude=True,
+        description="HTTP capability that reaches the token endpoint",
+    )
     _header: Mapping[str, str] | None = m.PrivateAttr(default=None)
     _renew_at: float = m.PrivateAttr(default=0.0)
     _lock: Lock = m.PrivateAttr(default_factory=Lock)

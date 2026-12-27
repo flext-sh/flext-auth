@@ -14,6 +14,7 @@ from flext_api import p
 from flext_auth._protocols import FlextAuthProtocolsAuthProvider
 
 if TYPE_CHECKING:
+    from flext_auth import t
     from flext_auth._protocols import (
         FlextAuthProtocolsAuthIdentity,
         FlextAuthProtocolsAuthSession,
@@ -28,6 +29,9 @@ class FlextAuthProtocolsAuthService:
         """Settings capability used by application session orchestration."""
 
         Keycloak: FlextAuthProtocolsAuthProvider.KeycloakRealm
+
+        @property
+        def secret_key(self) -> t.SecretStr: ...
 
         @property
         def session_expiry_minutes(self) -> int: ...

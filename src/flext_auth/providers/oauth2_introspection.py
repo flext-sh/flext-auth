@@ -29,7 +29,7 @@ class FlextAuthOAuth2Introspection:
         }
         auth_method = self._token_endpoint_auth_method
         client_id = self.provider_config.client_id or ""
-        client_secret = self.provider_config.client_secret or ""
+        client_secret = self.provider_config.client_secret
         match auth_method:
             case "client_secret_post":
                 if not client_id or not client_secret:
@@ -38,7 +38,7 @@ class FlextAuthOAuth2Introspection:
                         " client_secret_post",
                     )
                 form_payload["client_id"] = client_id
-                form_payload["client_secret"] = client_secret
+                form_payload["client_secret"] = client_secret.get_secret_value()
             case "none":
                 if client_id:
                     form_payload["client_id"] = client_id
@@ -59,13 +59,15 @@ class FlextAuthOAuth2Introspection:
         if auth_method != "client_secret_basic":
             return r[Mapping[str, str]].ok(headers)
         client_id = self.provider_config.client_id or ""
-        client_secret = self.provider_config.client_secret or ""
+        client_secret = self.provider_config.client_secret
         if not client_id or not client_secret:
             return r[Mapping[str, str]].fail(
                 "OAuth2 client_id and client_secret are required for"
                 " client_secret_basic",
             )
-        headers["Authorization"] = u.Api.basic_authorization(client_id, client_secret)
+        headers["Authorization"] = u.Api.basic_authorization(
+            client_id, client_secret.get_secret_value()
+        )
         return r[Mapping[str, str]].ok(headers)
 
     def _introspect_token(self, token: str) -> p.Result[t.JsonMapping]:

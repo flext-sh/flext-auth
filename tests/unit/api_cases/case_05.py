@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests import FlextAuth, FlextAuthSettings, c, tm
+from tests import FlextAuth, FlextAuthSettings, c, t, tm
 from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
 
 
@@ -95,7 +95,7 @@ class TestsFlextAuthApiCase05:
             Auth=FlextAuthSettings.AuthSettings(
                 expiry_minutes=120,
                 hash_rounds=10,
-                secret_key="s" * c.Auth.SECRET_MIN_LENGTH,
+                secret_key=t.SecretStr("s" * c.Auth.SECRET_MIN_LENGTH),
             ),
         )
         auth = FlextAuth(runtime_settings=settings)

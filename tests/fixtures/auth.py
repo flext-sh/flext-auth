@@ -17,7 +17,7 @@ import pytest
 
 from tests import FlextAuth, FlextAuthSettings, config
 from tests import FlextAuthJwtProvider
-from tests import c, p, t, u
+from tests import c, m, p, r, t, u
 
 
 class TestsFlextAuthFixtures:
@@ -54,6 +54,27 @@ class TestsFlextAuthFixtures:
             """
             _ = configuration
             return TestsFlextAuthFixtures.PolicyLockedJwtProvider.configuration_failure
+
+    class OnePassword(FlextAuthJwtProvider):
+        """Provider that knows one password."""
+
+        @override
+        def authenticate(self, credentials: t.JsonMapping) -> p.Result[p.Auth.Token]:
+            """Accept the known password only.
+
+            Returns:
+                A token of the submitted user, or the refusal.
+
+            """
+            if credentials["password"] != c.TEST_CREDENTIAL:
+                return r[p.Auth.Token].fail("wrong password")
+            return r[p.Auth.Token].ok(
+                m.Auth.AuthSession(
+                    identity_id=str(credentials["username"]),
+                    token="issued",
+                    expires_at=u.now(),
+                )
+            )
 
     @pytest.fixture
     def auth_api() -> p.Auth.Service:

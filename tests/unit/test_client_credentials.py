@@ -157,9 +157,20 @@ class TestsFlextAuthClientCredentials:
         provider = FlextAuthOAuth2Provider(settings, requester=inactive)
         tm.fail(provider.authenticate({"access_token": "opaque"}), has="inactive")
         tm.that(inactive.received[0].url, eq="https://issuer.example/introspect")
+        header = inactive.received[0].headers["Authorization"].removeprefix("Basic ")
+        tm.that(b64decode(header).decode(), eq="client:secret")
         tm.fail(provider.authenticate({"username": "a", "password": "b"}))
         tm.fail(provider.refresh("opaque"), has="does not refresh")
         tm.that(provider.supports(), lacks="refresh")
+        post = self.Issuer(b'{"active":false}')
+        method = {"token_endpoint_auth_method": "client_secret_post"}
+        tm.fail(
+            FlextAuthOAuth2Provider(
+                {**settings, **method}, requester=post
+            ).authenticate({"access_token": "opaque"}),
+            has="inactive",
+        )
+        tm.that(self._form(post.received[0])["client_secret"], eq=["secret"])
 
 
 __all__: list[str] = ["TestsFlextAuthClientCredentials"]

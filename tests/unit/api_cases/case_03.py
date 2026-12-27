@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import secrets
 
-from tests import FlextAuth, FlextAuthSettings, c, m, tm
+from tests import FlextAuth, FlextAuthSettings, c, m, t, tm
 from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
 
 
@@ -24,8 +24,7 @@ class TestsFlextAuthApiCase03:
         auth = FlextAuth(runtime_settings=default_config)
         tm.that(auth.config is default_config.Auth, eq=True)
         tm.that(
-            len(default_config.Auth.auth_secret.get_secret_value())
-            >= c.Auth.SECRET_MIN_LENGTH,
+            len(default_config.Auth.secret_key) >= c.Auth.SECRET_MIN_LENGTH,
             eq=True,
         )
         tm.that(auth.config.expiry_minutes, eq=default_config.Auth.expiry_minutes)
@@ -34,7 +33,7 @@ class TestsFlextAuthApiCase03:
         custom_expiry = 60
         custom_config = FlextAuthSettings(
             Auth=FlextAuthSettings.AuthSettings(
-                secret_key=custom_secret,
+                secret_key=t.SecretStr(custom_secret),
                 algorithm=c.Auth.Algorithms.HS256,
                 hash_rounds=custom_rounds,
                 expiry_minutes=custom_expiry,
@@ -43,7 +42,7 @@ class TestsFlextAuthApiCase03:
         auth_custom = FlextAuth(runtime_settings=custom_config)
         tm.that(auth_custom.config is custom_config.Auth, eq=True)
         tm.that(
-            custom_config.Auth.auth_secret.get_secret_value(),
+            custom_config.Auth.secret_key.get_secret_value(),
             eq=custom_secret,
         )
         tm.that(custom_config.Auth.hash_rounds, eq=custom_rounds)

@@ -51,7 +51,7 @@ class FlextAuthUtilitiesAuthSession:
             algorithm = provider_config.algorithm or c.Auth.JWT_DEFAULT_ALGORITHM
             payload = FlextAuthTokenSigning.nodes.decode(
                 token,
-                provider_config.secret_key,
+                provider_config.secret_key.get_secret_value(),
                 algorithms=[algorithm],
                 options={"verify_signature": verify},
                 audience=provider_config.audience,

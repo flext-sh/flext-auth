@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from urllib.parse import urlsplit
 
-from flext_api import FlextApi, m
+from flext_api import m
 
 from flext_auth import c, p, t
 
@@ -37,7 +37,6 @@ class FlextAuthModelsClientCredentials:
             default=30, description="Renew this long before the token expires"
         )
         requester: t.Port[p.Api.Requester] = m.Field(
-            default_factory=FlextApi,
             exclude=True,
             description="HTTP capability that reaches the token endpoint",
         )
@@ -65,7 +64,9 @@ class FlextAuthModelsClientCredentials:
     class ClientCredentialsGrant(m.FlexibleInternalModel):
         """Successful token endpoint answer (RFC 6749, section 5.1)."""
 
-        access_token: t.NonEmptyStr = m.Field(description="Issued access token")
+        access_token: t.NonEmptyStr = m.Field(
+            description="Issued access token", repr=False
+        )
         token_type: str = m.Field(
             pattern=r"^[Bb][Ee][Aa][Rr][Ee][Rr]$",
             description="Only bearer tokens are usable",

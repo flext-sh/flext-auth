@@ -72,6 +72,9 @@ The main authentication orchestrator handles all authentication operations:
   and default realm roles grant nothing. `authorize()` (protocol
   `p.Auth.ScopedTokenAuthorizer`) enforces one required scope (default
   `default_required_scope`); only `superuser_scope` satisfies any other scope.
+  A refusal carries a code a transport maps: `AUTHENTICATION_ERROR` for a missing or
+  invalid credential, `AUTHORIZATION_ERROR` for a missing scope and
+  `EXTERNAL_SERVICE_ERROR` when the key set is unreachable.
   The live-realm test runs when the process environment also declares
   `FLEXT_AUTH_TEST_KEYCLOAK_CLIENT_ID`, `FLEXT_AUTH_TEST_KEYCLOAK_USERNAME`,
   `FLEXT_AUTH_TEST_KEYCLOAK_PASSWORD` and `FLEXT_AUTH_TEST_KEYCLOAK_GRANTED_SCOPE`;
