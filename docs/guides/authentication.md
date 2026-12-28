@@ -113,7 +113,7 @@ from flext_tests import tm
 
 from flext_auth import FlextAuth
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 
 # Passwords are hashed using bcrypt when registering users
 result = auth.register_user("alice", "alice@example.com", "SecurePassword123!")
@@ -209,7 +209,7 @@ from flext_cli import u
 
 from flext_auth import FlextAuth
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 
 # Handle authentication requests
 auth_result = auth.authenticate_user("username", "password")

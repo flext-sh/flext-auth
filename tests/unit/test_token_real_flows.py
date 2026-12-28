@@ -9,18 +9,15 @@ from __future__ import annotations
 import io
 from datetime import UTC, datetime
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 
-from flext_auth import FlextAuth, FlextAuthSettings
-from tests import c, m, p, tm, u
+from tests import FlextAuth, FlextAuthSettings, c, m, p, tm, u
 
 
 class TestsFlextAuthSessionRealFlows:
     """Token flow tests using only FlextAuth public API."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "reset_auth_singleton"
-    )
+    pytestmark = FlextInfraTestRunner.nodes.mark.usefixtures("reset_auth_singleton")
 
     @staticmethod
     def test_settings_and_bootstrap_use_existing_runtime_contracts() -> None:
@@ -100,7 +97,7 @@ class TestsFlextAuthSessionRealFlows:
     @staticmethod
     def test_create_token_for_registered_user() -> None:
         """Test create token for registered user."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         registered = auth.register_user(
             username="token-flow-user",
             email="token-flow-user@example.com",
@@ -117,7 +114,7 @@ class TestsFlextAuthSessionRealFlows:
     @staticmethod
     def test_validate_token_after_creation() -> None:
         """Test validate token after creation."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         registered = auth.register_user(
             username="token-validate-user",
             email="token-validate-user@example.com",
@@ -134,14 +131,14 @@ class TestsFlextAuthSessionRealFlows:
     @staticmethod
     def test_validate_token_rejects_invalid_token() -> None:
         """Test validate token rejects invalid token."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         invalid_result = auth.session_service.validate_token("invalid.jwt.token")
         tm.fail(invalid_result.success)
 
     @staticmethod
     def test_authenticate_user_and_create_token_sequence() -> None:
         """Test authenticate user and create token sequence."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         username = "sequence-user"
         password = c.TEST_CREDENTIAL
         register_result = auth.register_user(
@@ -160,7 +157,7 @@ class TestsFlextAuthSessionRealFlows:
     @staticmethod
     def test_create_token_preserves_lookup_failure() -> None:
         """A missing identity keeps its lookup diagnostics through token creation."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
         missing = "missing-token-user"
         lookup = auth.session_service.user_manager.fetch_user(missing)
         tm.fail(lookup, code=c.ErrorCode.NOT_FOUND_ERROR)

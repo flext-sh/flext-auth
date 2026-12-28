@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from flext_api import r, u
 
-import flext_auth
-from flext_auth import c, e, m, p, t
+from flext_auth import FlextAuthTokenSigning, c, config, e, m, p, t
 
 
 class FlextAuthUtilitiesAuthScopes:
@@ -46,9 +45,9 @@ class FlextAuthUtilitiesAuthScopes:
             Realm signing keys at ``flext_auth.config.Auth.keycloak.jwks_path``.
 
         """
-        limits = flext_auth.config.Auth.keycloak.signing_keys
-        return flext_auth.FlextAuthTokenSigning.nodes.PyJWKClient(
-            f"{issuer}{flext_auth.config.Auth.keycloak.jwks_path}",
+        limits = config.Auth.keycloak.signing_keys
+        return FlextAuthTokenSigning.nodes.PyJWKClient(
+            f"{issuer}{config.Auth.keycloak.jwks_path}",
             lifespan=limits.lifespan_seconds,
             timeout=limits.timeout_seconds,
             cooldown_duration=limits.cooldown_seconds,
@@ -80,16 +79,16 @@ class FlextAuthUtilitiesAuthScopes:
             access token, with ``AUTHENTICATION_ERROR``.
 
         """
-        policy = flext_auth.config.Auth.keycloak
+        policy = config.Auth.keycloak
         try:
             signing_key = signing_keys.get_signing_key_from_jwt(token)
-        except flext_auth.FlextAuthTokenSigning.nodes.PyJWKClientConnectionError as exc:
+        except FlextAuthTokenSigning.nodes.PyJWKClientConnectionError as exc:
             return r[t.Auth.TokensClaimMap].fail(
                 f"{c.Auth.KEYCLOAK_SIGNING_KEYS_UNAVAILABLE}: {exc}",
                 error_code=c.ErrorCode.EXTERNAL_SERVICE_ERROR,
                 exception=exc,
             )
-        except flext_auth.FlextAuthTokenSigning.nodes.PyJWTError as exc:
+        except FlextAuthTokenSigning.nodes.PyJWTError as exc:
             return r[t.Auth.TokensClaimMap].fail(
                 f"{c.Auth.KEYCLOAK_REJECTED_CREDENTIAL}: {exc}",
                 error_code=c.ErrorCode.AUTHENTICATION_ERROR,
@@ -97,7 +96,7 @@ class FlextAuthUtilitiesAuthScopes:
             )
         try:
             claims = u.json_dict_adapter().validate_python(
-                flext_auth.FlextAuthTokenSigning.nodes.decode(
+                FlextAuthTokenSigning.nodes.decode(
                     token,
                     signing_key,
                     algorithms=list(policy.algorithms),
@@ -107,7 +106,7 @@ class FlextAuthUtilitiesAuthScopes:
                     options={"require": ["exp", "iss", "aud"]},
                 )
             )
-        except flext_auth.FlextAuthTokenSigning.nodes.PyJWTError as exc:
+        except FlextAuthTokenSigning.nodes.PyJWTError as exc:
             return r[t.Auth.TokensClaimMap].fail(
                 f"{c.Auth.KEYCLOAK_REJECTED_CREDENTIAL}: {exc}",
                 error_code=c.ErrorCode.AUTHENTICATION_ERROR,
@@ -154,7 +153,7 @@ class FlextAuthUtilitiesAuthScopes:
         return r[frozenset[str]].ok(
             frozenset(
                 rule.scope
-                for rule in flext_auth.config.Auth.keycloak.scope_rules
+                for rule in config.Auth.keycloak.scope_rules
                 if not groups.isdisjoint(rule.groups)
                 or not roles.isdisjoint(rule.roles)
             )
@@ -177,7 +176,7 @@ class FlextAuthUtilitiesAuthScopes:
             missing scope.
 
         """
-        policy = flext_auth.config.Auth.keycloak
+        policy = config.Auth.keycloak
         required = required_scope or policy.default_required_scope
         if granted.isdisjoint({required, policy.superuser_scope}):
             return r[frozenset[str]].fail(

@@ -35,7 +35,7 @@ class FlextAuthProtocolsAuthIdentityRequest:
             ...
 
         @property
-        def credential(self) -> str:
+        def credential(self) -> t.SecretStr:
             """Credential (password/key)."""
             ...
 

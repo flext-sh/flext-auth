@@ -9,8 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-import flext_api
-from flext_api import m
+from flext_api import m, u
 
 from flext_auth import c
 
@@ -22,7 +21,10 @@ class FlextAuthModelsAuthSession:
         """Generic authentication token entity."""
 
         identity_id: Annotated[str, m.Field(..., description="Identity ID")]
-        token: Annotated[str, m.Field(..., description="Token value", exclude=True)]
+        token: Annotated[
+            str,
+            m.Field(..., description="Token value", exclude=True, repr=False),
+        ]
         expires_at: Annotated[datetime, m.Field(..., description="Expiration time")]
         token_type: Annotated[str, m.Field(description="Token type")] = (
             c.Auth.TokenTypes.BEARER.value
@@ -31,7 +33,7 @@ class FlextAuthModelsAuthSession:
         is_revoked: Annotated[bool, m.Field(description="Revoked status")] = False
         refresh_token: Annotated[
             str,
-            m.Field(description="Refresh token", exclude=True),
+            m.Field(description="Refresh token", exclude=True, repr=False),
         ] = ""
 
         @m.computed_field
@@ -44,7 +46,7 @@ class FlextAuthModelsAuthSession:
         @property
         def expired(self) -> bool:
             """Whether token is expired."""
-            return flext_api.u.now() > self.expires_at
+            return u.now() > self.expires_at
 
 
 __all__: list[str] = ["FlextAuthModelsAuthSession"]

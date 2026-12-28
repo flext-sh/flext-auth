@@ -15,9 +15,6 @@ if TYPE_CHECKING:
     from flext_auth._utilities._managers.auth_managers_session import (
         FlextAuthSessionManagers,
     )
-    from flext_auth._utilities._managers.rate_limiter import (
-        FlextAuthRateLimiterManagers,
-    )
     from flext_auth._utilities._managers.user import FlextAuthUserManagers
     from flext_auth._utilities._managers.user_create import FlextAuthUserManagerCreate
     from flext_auth._utilities._managers.user_read import FlextAuthUserManagerRead
@@ -25,7 +22,6 @@ if TYPE_CHECKING:
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
-    "FlextAuthRateLimiterManagers": ".rate_limiter",
     "FlextAuthSessionManagers": ".auth_managers_session",
     "FlextAuthUserManagerCreate": ".user_create",
     "FlextAuthUserManagerRead": ".user_read",
@@ -33,7 +29,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextAuthUserManagers": ".user",
 }
 __all__ = (
-    "FlextAuthRateLimiterManagers",
     "FlextAuthSessionManagers",
     "FlextAuthUserManagerCreate",
     "FlextAuthUserManagerRead",

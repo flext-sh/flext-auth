@@ -75,7 +75,7 @@ class FlextAuthProtocolsAuthProviderConfig:
     class ProviderTokenConfig(FlextApiProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        secret_key: str | None
+        secret_key: t.SecretStr | None
         algorithm: str | None
         token_expiry_minutes: t.PositiveInt | None
         refresh_expiry_days: int | None
@@ -87,7 +87,7 @@ class FlextAuthProtocolsAuthProviderConfig:
         """Structural data contract projected from the owning model."""
 
         client_id: str | None
-        client_secret: str | None
+        client_secret: t.SecretStr | None
         authorization_endpoint: str | None
         token_endpoint: str | None
         redirect_uri: str | None

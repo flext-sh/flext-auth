@@ -89,11 +89,11 @@ prod_settings = FlextAuthSettings()
 
 ### JWT Settings
 
-| Parameter        | Type | Default   | Description                      |
-| ---------------- | ---- | --------- | -------------------------------- |
-| `secret_key`     | str  | generated | Secret key for JWT signing       |
-| `expiry_minutes` | int  | 1440      | Token expiration time in minutes |
-| `algorithm`      | str  | HS256     | JWT signing algorithm            |
+| Parameter        | Type        | Default   | Description                                                    |
+| ---------------- | ----------- | --------- | -------------------------------------------------------------- |
+| `secret_key`     | `SecretStr` | generated | Secret key for JWT signing; read it with `.get_secret_value()` |
+| `expiry_minutes` | int         | 1440      | Token expiration time in minutes                               |
+| `algorithm`      | str         | HS256     | JWT signing algorithm                                          |
 
 ### Security Settings
 

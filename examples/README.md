@@ -7,7 +7,6 @@ This folder contains runnable examples for the current `FlextAuth` API only.
 Use only:
 
 - `FlextAuth()`
-- `FlextAuth.quick_start(create_admin_user=...)`
 - `register_user(...)`
 - `authenticate_user(...)`
 - `create_token(...)`
@@ -26,7 +25,7 @@ contract.
 ```python
 from flext_auth import FlextAuth
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 
 registered = auth.register_user(
     username="demo_user", email="demo@example.com", password="DemoPass123!"

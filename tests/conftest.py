@@ -11,7 +11,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from flext_auth import FlextAuth, FlextAuthSettings
+from tests import FlextAuth, FlextAuthSettings
 from tests.fixtures import TestsFlextAuthFixtures
 
 auth_api = TestsFlextAuthFixtures.auth_api

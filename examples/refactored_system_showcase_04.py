@@ -39,7 +39,7 @@ class FlextAuthRefactoredSystemShowcaseExample:
     @staticmethod
     def demonstrate_quickstart_functionality() -> None:
         """Demonstrate quick start behavior via FlextAuth public API."""
-        auth_service = FlextAuth.quick_start(create_admin_user=False)
+        auth_service = FlextAuth()
         quickstart_result = auth_service.register_user(
             "quickstart_user",
             "quickstart@example.com",

@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_auth import FlextAuth
-from tests import c, m, tm
+from tests import FlextAuth, c, m, tm
 from tests.unit.api_cases.support import TestsFlextAuthApiTestDataHelper
 
 
@@ -98,30 +97,6 @@ class TestsFlextAuthApiCase04:
         tm.ok(create_result.success)
         auth_result = auth.authenticate_user(username, password)
         tm.ok(auth_result.success)
-
-    @staticmethod
-    def test_quick_start_default() -> None:
-        """Test FlextAuth.quick_start with default parameters."""
-        auth = FlextAuth.quick_start()
-        tm.that(auth, is_=FlextAuth)
-
-    @staticmethod
-    def test_quick_start_with_admin_user() -> None:
-        """Test FlextAuth.quick_start with admin user creation."""
-        auth = FlextAuth.quick_start(create_admin_user=True)
-        tm.that(auth, is_=FlextAuth)
-
-    @staticmethod
-    def test_quick_start_custom_admin_credentials() -> None:
-        """Test FlextAuth.quick_start with custom admin credentials."""
-        auth = FlextAuth.quick_start(create_admin_user=True)
-        tm.that(auth, is_=FlextAuth)
-
-    @staticmethod
-    def test_quick_start_no_admin_user() -> None:
-        """Test FlextAuth.quick_start without admin user."""
-        auth = FlextAuth.quick_start(create_admin_user=False)
-        tm.that(auth, is_=FlextAuth)
 
     @staticmethod
     def test_account_lockout_on_failed_attempts() -> None:

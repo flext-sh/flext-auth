@@ -59,7 +59,7 @@ from flext_cli import u
 
 from flext_auth import FlextAuth
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 
 # Basic authentication pattern
 auth_result = auth.authenticate_user("username", "password")
@@ -111,7 +111,7 @@ from flext_cli import u
 
 from flext_auth import FlextAuth
 
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 
 # Create an identity via the service (preferred over direct model creation)
 result = auth.register_user("demo", "demo@example.com", "secure123")
@@ -139,7 +139,7 @@ from fastapi.security import HTTPBearer
 from flext_auth import FlextAuth
 
 app = FastAPI()
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 security = HTTPBearer()
 
 
@@ -176,7 +176,7 @@ from flask import Flask, Response, flash, redirect, request, session, url_for
 from flext_auth import FlextAuth, c
 
 app = Flask(__name__)
-auth = FlextAuth.quick_start(create_admin_user=False)
+auth = FlextAuth()
 
 
 @app.route("/login", methods=["POST"])
@@ -232,7 +232,7 @@ class LoginInput(m.BaseModel):
 
 def login_handler(model: LoginInput) -> t.JsonValue:
     """Authenticate user for CLI operations."""
-    auth = FlextAuth.quick_start(create_admin_user=False)
+    auth = FlextAuth()
     result = auth.authenticate_user(model.username, model.password)
 
     if result.failure:
@@ -284,7 +284,7 @@ class AuthenticationProvider:
     """Centralized authentication for the FLEXT ecosystem."""
 
     def __init__(self) -> None:
-        self._auth = FlextAuth.quick_start(create_admin_user=False)
+        self._auth = FlextAuth()
         self._container = FlextContainer()
 
     def authenticate_service_request(self, token: str) -> p.Result[p.Auth.AuthIdentity]:
@@ -313,7 +313,7 @@ from flext_auth import FlextAuth
 # Service A calling Service B
 class ServiceA:
     def __init__(self) -> None:
-        self._auth = FlextAuth.quick_start(create_admin_user=False)
+        self._auth = FlextAuth()
         self._api = FlextApi()
 
     def _get_service_token(self) -> str:
@@ -468,7 +468,7 @@ class TestAuthIntegration:
     def test_auth_with_api_service(self) -> None:
         """Test authentication integration with API service."""
         # Arrange
-        auth = FlextAuth.quick_start(create_admin_user=False)
+        auth = FlextAuth()
 
         # Act
         result = auth.register_user("test", "test@example.com", "password123")
@@ -502,7 +502,7 @@ class OAuth2Provider:
     """OAuth2 provider using flext-auth foundation."""
 
     def __init__(self) -> None:
-        self._auth = FlextAuth.quick_start(create_admin_user=False)
+        self._auth = FlextAuth()
 
     def authorize(self, client_id: str, redirect_uri: str) -> p.Result[str]:
         """OAuth2 authorization endpoint."""
@@ -530,7 +530,7 @@ class SAMLProvider:
     """SAML service provider using flext-auth."""
 
     def __init__(self) -> None:
-        self._auth = FlextAuth.quick_start(create_admin_user=False)
+        self._auth = FlextAuth()
 
     def process_saml_response(
         self,

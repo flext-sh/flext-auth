@@ -30,71 +30,13 @@ class FlextAuthProtocolsAuthResponse:
             ...
 
         @property
-        def password(self) -> str:
+        def password(self) -> t.SecretStr:
             """Password."""
             ...
 
         @property
         def metadata(self) -> t.JsonMapping:
             """Metadata for the credential validation."""
-            ...
-
-    @runtime_checkable
-    class AuthResponse(FlextApiProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def success(self) -> bool:
-            """Authentication success."""
-            ...
-
-        @property
-        def identity(self) -> t.JsonMapping:
-            """Identity information for the API key."""
-            ...
-
-        @property
-        def token(self) -> str:
-            """Token."""
-            ...
-
-        @property
-        def message(self) -> str:
-            """Response message."""
-            ...
-
-        @property
-        def metadata(self) -> t.JsonMapping:
-            """Metadata for the authentication response."""
-            ...
-
-    @runtime_checkable
-    class OAuth2TokenResponse(FlextApiProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def access_token(self) -> str:
-            """Access token."""
-            ...
-
-        @property
-        def token_type(self) -> str:
-            """Token type."""
-            ...
-
-        @property
-        def expires_in(self) -> t.NonNegativeInt:
-            """Expiry seconds."""
-            ...
-
-        @property
-        def scope(self) -> str:
-            """Granted scope."""
-            ...
-
-        @property
-        def refresh_token(self) -> str:
-            """Refresh token."""
             ...
 
     @runtime_checkable
