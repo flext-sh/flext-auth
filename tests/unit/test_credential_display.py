@@ -175,6 +175,14 @@ class TestsFlextAuthCredentialDisplay:
         )
 
     @staticmethod
+    def test_each_instance_generates_its_own_signing_key() -> None:
+        """Without a configured secret, no two settings share a key."""
+        first, second = (
+            FlextAuthSettings.model_validate({}).Auth.secret_key for _ in range(2)
+        )
+        tm.that(first.get_secret_value() == second.get_secret_value(), eq=False)
+
+    @staticmethod
     def test_an_empty_secret_leaves_jwt_out() -> None:
         """An empty secret is accepted and registers no JWT provider."""
         settings = FlextAuthSettings.model_validate({"Auth": {"secret_key": ""}})
