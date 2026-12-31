@@ -10,6 +10,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from base64 import b64decode
+from collections.abc import MutableMapping
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from typing import override
 from urllib.parse import parse_qs
 
 from flext_infra import FlextInfraTestRunner
@@ -65,6 +69,54 @@ class TestsFlextAuthClientCredentials:
         for _ in range(3):
             tm.ok(source.call_headers(), eq={"Authorization": "Bearer issued"})
         tm.that(issuer.received, len=1)
+
+    class MeetingIssuer(Issuer):
+        """Token endpoint that answers once two requests are in flight."""
+
+        def __init__(self, parties: Barrier) -> None:
+            """Share the meeting point with the other endpoint."""
+            super().__init__(b'{"access_token":"issued","token_type":"Bearer"}')
+            self.parties = parties
+
+        @override
+        def request(self, request: p.Api.HttpRequest) -> p.Result[p.Api.HttpResponse]:
+            """Wait for the other source before answering.
+
+            Returns:
+                The prepared response.
+
+            """
+            self.parties.wait()
+            return super().request(request)
+
+    def test_independent_sources_request_their_tokens_at_the_same_time(self) -> None:
+        """One source waiting on its issuer never holds back another one."""
+        parties = Barrier(2, timeout=1)
+        sources = [self._source(self.MeetingIssuer(parties)) for _ in range(2)]
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            answers = [pool.submit(source.call_headers) for source in sources]
+
+        for answer in answers:
+            tm.ok(answer.result(), eq={"Authorization": "Bearer issued"})
+
+    def test_issuer_parameters_stay_out_of_the_representation(self) -> None:
+        """A form field may carry a credential, so it is never printed."""
+        issuer = self.Issuer(b"{}")
+
+        source = self._source(issuer, parameters={"client_assertion": "hidden-value"})
+
+        tm.that(repr(source), lacks="hidden-value")
+
+    def test_a_caller_cannot_alter_the_cached_header(self) -> None:
+        """The shared header is handed out read-only."""
+        issuer = self.Issuer(
+            b'{"access_token":"issued","token_type":"Bearer","expires_in":3600}'
+        )
+
+        headers = tm.ok(self._source(issuer).call_headers())
+
+        tm.that(isinstance(headers, MutableMapping), eq=False)
 
     @FlextInfraTestRunner.nodes.mark.parametrize("lifetime", [b"", b',"expires_in":10'])
     def test_an_unstated_or_expiring_lifetime_is_never_reused(

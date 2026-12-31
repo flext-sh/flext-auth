@@ -32,6 +32,7 @@ class FlextAuthModelsClientCredentials:
         parameters: Mapping[str, str] = m.Field(
             default_factory=lambda: MappingProxyType[str, str]({}),
             description="Issuer-specific form fields, such as audience",
+            repr=False,
         )
         expiry_leeway_seconds: t.NonNegativeInt = m.Field(
             default=30, description="Renew this long before the token expires"
