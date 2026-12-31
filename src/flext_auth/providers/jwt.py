@@ -11,25 +11,12 @@ from __future__ import annotations
 from collections.abc import MutableSequence
 from typing import override
 
-from flext_auth import FlextAuthSettings, c, p, r, t
+from flext_auth import c, p, r, t
 from flext_auth.providers import FlextAuthJwtTokenValidator, FlextAuthProvider
 
 
 class FlextAuthJwtProvider(FlextAuthProvider, p.Auth.FlextAuthBaseProvider):
     """JWT-based authentication provider."""
-
-    def __init__(self, settings: t.ConfigurationMapping | None = None) -> None:
-        """Hold the configuration only with a key that the settings would accept.
-
-        Args:
-            settings: Provider configuration mapping with scalar values.
-
-        """
-        if settings and "secret_key" in settings:
-            _ = FlextAuthSettings.AuthSettings.model_validate({
-                "secret_key": settings["secret_key"]
-            })
-        super().__init__(settings)
 
     @staticmethod
     def with_configuration(

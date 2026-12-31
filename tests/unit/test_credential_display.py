@@ -10,6 +10,11 @@ from typing import cast
 
 from flext_infra import FlextInfraTestRunner
 
+from flext_auth.providers import (
+    FlextAuthApiKeyProvider,
+    FlextAuthBasicProvider,
+    FlextAuthProvider,
+)
 from tests import FlextAuth, FlextAuthJwtProvider, FlextAuthSettings, c, m, t, tm, u
 
 
@@ -173,6 +178,19 @@ class TestsFlextAuthCredentialDisplay:
                 "user", "u@example.com", cast("str", body["password"])
             )
         )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "provider_class",
+        [FlextAuthBasicProvider, FlextAuthApiKeyProvider, FlextAuthJwtProvider],
+    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("key", ["**********", "k"])
+    def test_no_provider_holds_a_key_the_settings_refuse(
+        provider_class: type[FlextAuthProvider], key: str
+    ) -> None:
+        """The mask of a JSON dump never becomes a signing key."""
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError, match="secret_key"):
+            _ = provider_class({"secret_key": key})
 
     @staticmethod
     def test_each_instance_generates_its_own_signing_key() -> None:
