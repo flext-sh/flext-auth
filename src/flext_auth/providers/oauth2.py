@@ -39,7 +39,7 @@ class FlextAuthOAuth2Provider(FlextAuthOAuth2Tokens):
         """
         scalar_config = self.project_to_scalar_config(settings) or {}
         super().__init__(scalar_config)
-        self._oauth2_config: t.Auth.ProviderSettings = scalar_config
+        self._oauth2_config: t.Auth.ProviderSettings = self.settings or {}
         # Pydantic-typed view of the OAuth2 config — eliminates dict.get + isinstance
         # narrowing at every access site. ProviderConfig owns the field-typing
         # contract and validation centralization.
