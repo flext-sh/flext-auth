@@ -108,6 +108,22 @@ class TestsFlextAuthClientCredentials:
 
         tm.that(repr(source), lacks="hidden-value")
 
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("option", "refused_value"),
+        [("parameters", "hidden-value"), ("client_secret", {"key": "hidden-value"})],
+    )
+    def test_a_refused_option_keeps_its_value_out_of_the_error(
+        self, option: str, refused_value: str | t.StrMapping
+    ) -> None:
+        """A validation error names the option and never prints what it held."""
+        issuer = self.Issuer(b"{}")
+
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError) as refused:
+            self._source(issuer, **{option: refused_value})
+
+        tm.that(str(refused.value), has=option)
+        tm.that(str(refused.value), lacks="hidden-value")
+
     def test_a_caller_cannot_alter_the_cached_header(self) -> None:
         """The shared header is handed out read-only."""
         issuer = self.Issuer(
