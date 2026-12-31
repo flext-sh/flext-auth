@@ -46,7 +46,7 @@ class FlextAuthUtilitiesAuthScopes:
 
         """
         limits = config.Auth.keycloak.signing_keys
-        return FlextAuthTokenSigning.nodes.PyJWKClient(
+        return FlextAuthTokenSigning.RealmKeys(
             f"{issuer}{config.Auth.keycloak.jwks_path}",
             lifespan=limits.lifespan_seconds,
             timeout=limits.timeout_seconds,
@@ -82,17 +82,20 @@ class FlextAuthUtilitiesAuthScopes:
         policy = config.Auth.keycloak
         try:
             signing_key = signing_keys.get_signing_key_from_jwt(token)
-        except FlextAuthTokenSigning.nodes.PyJWKClientConnectionError as exc:
-            return r[t.Auth.TokensClaimMap].fail(
-                f"{c.Auth.KEYCLOAK_SIGNING_KEYS_UNAVAILABLE}: {exc}",
-                error_code=c.ErrorCode.EXTERNAL_SERVICE_ERROR,
-                exception=exc,
+        except (FlextAuthTokenSigning.nodes.PyJWTError, ValueError) as exc:
+            prefix, code = (
+                (
+                    c.Auth.KEYCLOAK_SIGNING_KEYS_UNAVAILABLE,
+                    c.ErrorCode.EXTERNAL_SERVICE_ERROR,
+                )
+                if isinstance(exc, FlextAuthTokenSigning.nodes.PyJWKSetError)
+                else (
+                    c.Auth.KEYCLOAK_REJECTED_CREDENTIAL,
+                    c.ErrorCode.AUTHENTICATION_ERROR,
+                )
             )
-        except FlextAuthTokenSigning.nodes.PyJWTError as exc:
             return r[t.Auth.TokensClaimMap].fail(
-                f"{c.Auth.KEYCLOAK_REJECTED_CREDENTIAL}: {exc}",
-                error_code=c.ErrorCode.AUTHENTICATION_ERROR,
-                exception=exc,
+                f"{prefix}: {exc}", error_code=code, exception=exc
             )
         try:
             claims = u.json_dict_adapter().validate_python(
