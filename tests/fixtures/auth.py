@@ -33,7 +33,7 @@ class TestsFlextAuthFixtures:
 
         def __init__(
             self,
-            configuration: t.ConfigurationMapping,
+            configuration: t.Auth.ProviderSettings,
             failure: p.Result[p.Auth.FlextAuthBaseProvider],
         ) -> None:
             """Retain the policy failure and otherwise use real JWT behavior."""
@@ -45,7 +45,7 @@ class TestsFlextAuthFixtures:
         @override
         @staticmethod
         def with_configuration(
-            configuration: t.ConfigurationMapping,
+            configuration: t.Auth.ProviderSettings,
         ) -> p.Result[p.Auth.FlextAuthBaseProvider]:
             """Reject the requested lifecycle with the declared failure unchanged.
 

@@ -73,7 +73,7 @@ class FlextAuthProtocolsAuthResponse:
             ...
 
         @property
-        def configuration(self) -> t.ConfigurationMapping | None:
+        def configuration(self) -> t.Auth.ProviderSettings | None:
             """Validated provider configuration."""
             ...
 

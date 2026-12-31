@@ -16,8 +16,17 @@ import time
 import pytest
 from flext_infra import FlextInfraTestRunner
 
-from flext_auth import FlextAuthTokenSigning
-from tests import FlextAuth, FlextAuthSettings, c, config, p, t, tm, u
+from tests import (
+    FlextAuth,
+    FlextAuthSettings,
+    FlextAuthTokenSigning,
+    c,
+    config,
+    p,
+    t,
+    tm,
+    u,
+)
 from tests.fixtures import TestsFlextAuthFixtures
 
 

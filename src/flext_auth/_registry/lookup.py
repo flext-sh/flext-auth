@@ -50,7 +50,7 @@ class FlextAuthRegistryLookup(FlextAuthRegistryBase):
                 matching.append(name)
         return r[Sequence[str]].ok(matching)
 
-    def fetch_config(self, name: str) -> p.Result[t.ConfigurationMapping]:
+    def fetch_config(self, name: str) -> p.Result[t.Auth.ProviderSettings]:
         """Fetch provider configuration.
 
         Args:
@@ -63,13 +63,13 @@ class FlextAuthRegistryLookup(FlextAuthRegistryBase):
         """
         result = self.fetch_registration(name)
         if result.failure:
-            return r[t.ConfigurationMapping].from_failure(result)
+            return r[t.Auth.ProviderSettings].from_failure(result)
         settings = result.value.configuration
         if settings is None:
-            return r[t.ConfigurationMapping].fail(
+            return r[t.Auth.ProviderSettings].fail(
                 f"Provider '{name}' has no configuration"
             )
-        return r[t.ConfigurationMapping].ok(settings)
+        return r[t.Auth.ProviderSettings].ok(settings)
 
     def fetch_metadata(self, name: str) -> p.Result[p.Auth.ProviderMetadata]:
         """Fetch provider metadata.
