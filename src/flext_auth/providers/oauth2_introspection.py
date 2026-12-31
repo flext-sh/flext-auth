@@ -15,7 +15,7 @@ from flext_auth import c, m, p, r, t, u
 class FlextAuthOAuth2Introspection:
     """OAuth2 token introspection helper owner."""
 
-    _oauth2_config: Mapping[str, t.Primitives]
+    _oauth2_config: t.Auth.ProviderSettings
     _token_endpoint_auth_method: str
     provider_config: p.Auth.ProviderConfig
     requester: p.Api.Requester

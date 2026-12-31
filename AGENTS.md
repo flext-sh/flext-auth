@@ -61,6 +61,9 @@ src/flext_auth/
   `get_secret_value()` where it signs or is sent. An issued token stays text for its
   consumer and its field declares `repr=False`. A JSON dump holds the mask, not the
   secret: a provider configuration refuses it.
+- The credentials of a provider configuration mapping (`secret_key`, `client_secret`,
+  `password`, declared by `m.Auth.ProviderCredentials`) are held as `t.SecretStr`:
+  the provider and the registration keep a sealed copy, never the caller's mapping.
 - Config/settings canonical pattern: ADR-005 (SSOT) and ADR-024 (DI config contract).
 - Codemod governance (ast-grep + make mod): ADR-014.
 
