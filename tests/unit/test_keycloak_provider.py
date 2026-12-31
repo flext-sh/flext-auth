@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import time
 
+import pytest
 from flext_infra import FlextInfraTestRunner
 
+from flext_auth import FlextAuthTokenSigning
 from tests import FlextAuth, FlextAuthSettings, c, config, p, t, tm, u
 from tests.fixtures import TestsFlextAuthFixtures
 
@@ -368,23 +370,75 @@ class TestsFlextAuthKeycloakProvider:
         )
 
     @staticmethod
-    def test_unreachable_signing_keys_are_reported_as_unavailable(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("key_sets", "key_id"),
+        [
+            ((), None),
+            ((b'{"keys":[]}',), None),
+            ((b"[]",), None),
+            ((b"<html></html>",), None),
+            ((b'{"keys":[{}]}',), None),
+            ((b"reset",), None),
+            ((b"[" * 200_000,), None),
+            ((None, b"[]"), "unpublished-key"),
+            ((None, b"null"), "unpublished-key"),
+            ((None, b'{"keys":[]}'), "unpublished-key"),
+        ],
+        ids=[
+            "unreachable",
+            "no-keys",
+            "not-an-object",
+            "not-json",
+            "unusable-key",
+            "connection-reset",
+            "too-deep",
+            "refresh-not-an-object",
+            "refresh-null",
+            "refresh-no-keys",
+        ],
+    )
+    def test_unusable_signing_keys_are_a_realm_failure(
+        request: pytest.FixtureRequest,
         keycloak_realm: TestsFlextAuthFixtures.KeycloakRealm,
         unreachable_realm_issuer: str,
+        key_sets: tuple[bytes | None, ...],
+        key_id: str | None,
     ) -> None:
-        """A key-server outage is distinct from an invalid token."""
-        provider = TestsFlextAuthKeycloakProvider.authorizer(
-            unreachable_realm_issuer, keycloak_realm.audience
+        """A key server that is down or answers garbage is not the caller's fault.
+
+        ``None`` stands for a good key set, served before the broken one so that
+        an unknown key id makes the refresh meet the broken answer.
+        """
+        good = u.Tests.realm_key_set(
+            u.Tests.realm_signing_key(), keycloak_realm.key_id
+        ).encode()
+        issuer = (
+            TestsFlextAuthFixtures.serve_key_set(
+                request, "/realms/bad", *(document or good for document in key_sets)
+            )
+            if key_sets
+            else unreachable_realm_issuer
         )
-        bearer = keycloak_realm.bearer({
-            **TestsFlextAuthKeycloakProvider.first_rule(),
-            "iss": unreachable_realm_issuer,
-        })
+        keys = FlextAuthTokenSigning.RealmKeys(
+            f"{issuer}{config.Auth.keycloak.jwks_path}", cooldown_duration=0
+        )
+        token = keycloak_realm.bearer({"iss": issuer}, key_id=key_id).split(" ", 1)[1]
         tm.fail(
-            provider.authorize(bearer),
+            u.Auth.decode_keycloak_token(
+                token, keys, issuer=issuer, audience=keycloak_realm.audience
+            ),
             has=c.Auth.KEYCLOAK_SIGNING_KEYS_UNAVAILABLE,
             code=c.ErrorCode.EXTERNAL_SERVICE_ERROR,
         )
+        if not key_sets:
+            # The composed provider reads its realm through the same key source.
+            tm.fail(
+                TestsFlextAuthKeycloakProvider.authorizer(
+                    issuer, keycloak_realm.audience
+                ).authorize(f"{c.Auth.AuthorizationSchemes.BEARER} {token}"),
+                has=c.Auth.KEYCLOAK_SIGNING_KEYS_UNAVAILABLE,
+                code=c.ErrorCode.EXTERNAL_SERVICE_ERROR,
+            )
 
     @staticmethod
     def test_missing_or_foreign_scheme_is_rejected(

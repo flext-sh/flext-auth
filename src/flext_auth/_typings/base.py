@@ -23,7 +23,7 @@ class FlextAuthTypesBase:
 
     type DateTimeValue = datetime
     type TokensClaimMap = t.MutableJsonMapping
-    type SigningKeySource = FlextAuthTokenSigning.nodes.PyJWKClient
+    type SigningKeySource = FlextAuthTokenSigning.RealmKeys
 
 
 __all__: list[str] = ["FlextAuthTypesBase"]
