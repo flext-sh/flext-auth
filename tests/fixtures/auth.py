@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import socket
+import struct
 import threading
 import time
 from collections.abc import Iterator
@@ -205,15 +206,41 @@ class TestsFlextAuthFixtures:
             signing_key, TestsFlextAuthFixtures.KeycloakRealm.key_id
         ).encode()
         realm_path = "/realms/flext-test"
+
+        issuer = TestsFlextAuthFixtures.serve_key_set(request, realm_path, key_set)
+        return TestsFlextAuthFixtures.KeycloakRealm(issuer, signing_key)
+
+    @staticmethod
+    def serve_key_set(
+        request: pytest.FixtureRequest, realm_path: str, *key_sets: bytes
+    ) -> str:
+        """Serve ``key_sets`` in order as one realm's key-set document.
+
+        The last one repeats; the server stops when the fixture ends.
+
+        Returns:
+            The realm issuer URL.
+
+        """
         key_set_path = f"{realm_path}{config.Auth.keycloak.jwks_path}"
+        documents = list(key_sets)
 
         class KeySetHandler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 found = self.path == key_set_path
+                if found and documents[0] == b"reset":
+                    self.connection.setsockopt(
+                        socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0)
+                    )
+                    self.connection.close()
+                    return
                 self.send_response(200 if found else 404)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(key_set if found else b"{}")
+                document = b"{}"
+                if found:
+                    document = documents.pop(0) if documents[1:] else documents[0]
+                self.wfile.write(document)
 
             @override
             def log_message(self, format: str, *args: t.Scalar) -> None:
@@ -230,10 +257,7 @@ class TestsFlextAuthFixtures:
 
         request.addfinalizer(stop_server)
         host, port = server.server_address[:2]
-        return TestsFlextAuthFixtures.KeycloakRealm(
-            f"http://{host!s}:{port}{realm_path}",
-            signing_key,
-        )
+        return f"http://{host!s}:{port}{realm_path}"
 
 
 __all__: list[str] = ["TestsFlextAuthFixtures"]

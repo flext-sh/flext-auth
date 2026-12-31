@@ -25,7 +25,7 @@ class FlextAuthConstantsAuthValues(FlextAuthConstantsAuthSecurity):
     KEYCLOAK_REJECTED_CREDENTIAL: ClassVar[str] = "Invalid realm token"
     "Failure prefix for a realm token that fails verification."
     KEYCLOAK_SIGNING_KEYS_UNAVAILABLE: ClassVar[str] = "Realm signing keys unavailable"
-    "Failure prefix when the realm key set cannot be fetched."
+    "Failure prefix when the realm key set cannot be fetched or used."
     KEYCLOAK_NOT_ACCESS_CREDENTIAL: ClassVar[str] = "Realm token is not an access token"
     "Failure for a verified realm token whose typ is not the access type."
     KEYCLOAK_MISSING_SCOPE: ClassVar[str] = "missing required scope"
