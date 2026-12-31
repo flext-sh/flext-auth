@@ -12,6 +12,7 @@ from typing import Annotated
 from flext_api import m
 
 from flext_auth import c, p, t
+from flext_auth._models import FlextAuthModelsAuthProviderConfig
 
 
 class FlextAuthModelsAuthResponse:
@@ -56,7 +57,7 @@ class FlextAuthModelsAuthResponse:
             exclude=True,
             description="Provider instance, retained by identity.",
         )
-        configuration: t.ConfigurationMapping | None = m.Field(
+        configuration: t.Auth.ProviderSettings | None = m.Field(
             default=None,
             exclude=True,
             repr=False,
@@ -67,6 +68,21 @@ class FlextAuthModelsAuthResponse:
             exclude=True,
             description="Original domain metadata of this provider registration.",
         )
+
+        @m.field_validator("configuration")
+        @classmethod
+        def _seal_credentials(
+            cls, value: t.Auth.ProviderSettings | None
+        ) -> t.Auth.ProviderSettings | None:
+            """Hold the credentials of the configuration as secrets.
+
+            Returns:
+                A sealed copy of the configuration, or ``None``.
+
+            """
+            if value is None:
+                return None
+            return FlextAuthModelsAuthProviderConfig.ProviderCredentials.seal(value)
 
     class Providers:
         """Provider-related models namespace."""

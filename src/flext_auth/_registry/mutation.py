@@ -32,7 +32,7 @@ class FlextAuthRegistryMutation(FlextAuthRegistryLookup):
         name: str,
         provider: p.Auth.FlextAuthBaseProvider,
         metadata: p.Auth.ProviderMetadata | None = None,
-        configuration: t.ConfigurationMapping | None = None,
+        configuration: t.Auth.ProviderSettings | None = None,
     ) -> p.Result[bool]:
         """Validate once, then register provider, config and metadata as one value.
 
@@ -93,7 +93,7 @@ class FlextAuthRegistryMutation(FlextAuthRegistryLookup):
     def _reconfiguration_candidate(
         name: str,
         record: p.Auth.ProviderRegistration,
-        settings: t.ConfigurationMapping,
+        settings: t.Auth.ProviderSettings,
     ) -> p.Result[p.Auth.ProviderWrapper]:
         """Validate the complete replacement wrapper before any registry mutation.
 
@@ -141,7 +141,7 @@ class FlextAuthRegistryMutation(FlextAuthRegistryLookup):
     def update_config(
         self,
         name: str,
-        settings: t.ConfigurationMapping,
+        settings: t.Auth.ProviderSettings,
     ) -> p.Result[bool]:
         """Validate the complete replacement before releasing the existing key.
 

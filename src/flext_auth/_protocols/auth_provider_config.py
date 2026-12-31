@@ -54,6 +54,14 @@ class FlextAuthProtocolsAuthProviderConfig:
         session_manager: FlextAuthProtocolsAuthSession.SessionManager
 
     @runtime_checkable
+    class ProviderCredentials(FlextApiProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        secret_key: t.SecretStr | None
+        client_secret: t.SecretStr | None
+        password: t.SecretStr | None
+
+    @runtime_checkable
     class ProviderIdentityConfig(FlextApiProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -75,7 +83,6 @@ class FlextAuthProtocolsAuthProviderConfig:
     class ProviderTokenConfig(FlextApiProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        secret_key: t.SecretStr | None
         algorithm: str | None
         token_expiry_minutes: t.PositiveInt | None
         refresh_expiry_days: int | None
@@ -87,7 +94,6 @@ class FlextAuthProtocolsAuthProviderConfig:
         """Structural data contract projected from the owning model."""
 
         client_id: str | None
-        client_secret: t.SecretStr | None
         authorization_endpoint: str | None
         token_endpoint: str | None
         redirect_uri: str | None
@@ -131,6 +137,7 @@ class FlextAuthProtocolsAuthProviderConfig:
         ProviderKerberosConfig,
         ProviderOAuthConfig,
         ProviderTokenConfig,
+        ProviderCredentials,
         ProviderIdentityConfig,
         Protocol,
     ):

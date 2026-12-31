@@ -60,6 +60,53 @@ class FlextAuthModelsAuthProviderConfig:
             description="Session manager supplied by the API composition.",
         )
 
+    class ProviderCredentials(m.FlexibleModel):
+        """Credentials that a provider configuration can hold."""
+
+        secret_key: Annotated[
+            t.SecretStr | None,
+            m.Field(description="Provider secret key"),
+        ] = None
+        client_secret: Annotated[
+            t.SecretStr | None,
+            m.Field(description="OAuth client secret"),
+        ] = None
+        password: Annotated[
+            t.SecretStr | None,
+            m.Field(description="Provider account password"),
+        ] = None
+
+        @m.field_validator("secret_key", "client_secret", "password")
+        @classmethod
+        def _refuse_the_mask(cls, value: t.SecretStr | None) -> t.SecretStr | None:
+            """Refuse the text that a JSON dump writes in place of a secret.
+
+            Returns:
+                The secret, unchanged.
+
+            Raises:
+                ValueError: If the value is the mask, which anybody can read.
+
+            """
+            if value and value.get_secret_value() == str(value):
+                msg = "the mask of a secret is not the secret"
+                raise ValueError(msg)
+            return value
+
+        @classmethod
+        def seal(cls, settings: t.Auth.ProviderSettings) -> t.Auth.ProviderSettings:
+            """Copy a configuration mapping with its credentials held as secrets.
+
+            Args:
+                settings: Provider configuration mapping.
+
+            Returns:
+                A new mapping whose declared credentials are ``SecretStr``.
+
+            """
+            declared = cls.model_validate(settings).model_dump(exclude_unset=True)
+            return {**settings, **declared}
+
     class ProviderIdentityConfig(m.FlexibleModel):
         """Provider identity and enablement."""
 
@@ -91,10 +138,6 @@ class FlextAuthModelsAuthProviderConfig:
     class ProviderTokenConfig(m.FlexibleModel):
         """Token signing, lifetime, and claim settings."""
 
-        secret_key: Annotated[
-            t.SecretStr | None,
-            m.Field(description="Provider secret key"),
-        ] = None
         algorithm: Annotated[
             str | None,
             m.Field(description="Token signing algorithm"),
@@ -118,10 +161,6 @@ class FlextAuthModelsAuthProviderConfig:
         client_id: Annotated[
             str | None,
             m.Field(description="OAuth client identifier"),
-        ] = None
-        client_secret: Annotated[
-            t.SecretStr | None,
-            m.Field(description="OAuth client secret"),
         ] = None
         authorization_endpoint: Annotated[
             str | None,
@@ -208,6 +247,7 @@ class FlextAuthModelsAuthProviderConfig:
         ProviderKerberosConfig,
         ProviderOAuthConfig,
         ProviderTokenConfig,
+        ProviderCredentials,
         ProviderIdentityConfig,
     ):
         """Generic provider configuration composed by provider family.
@@ -215,23 +255,6 @@ class FlextAuthModelsAuthProviderConfig:
         Bases are listed in reverse so pydantic's reverse-MRO field
         collection keeps the identity fields first.
         """
-
-        @m.field_validator("secret_key", "client_secret")
-        @classmethod
-        def _refuse_the_mask(cls, value: t.SecretStr | None) -> t.SecretStr | None:
-            """Refuse the text that a JSON dump writes in place of a secret.
-
-            Returns:
-                The secret, unchanged.
-
-            Raises:
-                ValueError: If the value is the mask, which anybody can read.
-
-            """
-            if value and value.get_secret_value() == str(value):
-                msg = "the mask of a secret is not the secret"
-                raise ValueError(msg)
-            return value
 
 
 __all__: list[str] = ["FlextAuthModelsAuthProviderConfig"]

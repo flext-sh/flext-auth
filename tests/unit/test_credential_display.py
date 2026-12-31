@@ -10,12 +10,20 @@ from typing import cast
 
 from flext_infra import FlextInfraTestRunner
 
-from flext_auth.providers import (
+from tests import (
+    FlextAuth,
     FlextAuthApiKeyProvider,
     FlextAuthBasicProvider,
+    FlextAuthJwtProvider,
+    FlextAuthOAuth2Provider,
     FlextAuthProvider,
+    FlextAuthSettings,
+    c,
+    m,
+    t,
+    tm,
+    u,
 )
-from tests import FlextAuth, FlextAuthJwtProvider, FlextAuthSettings, c, m, t, tm, u
 
 
 class TestsFlextAuthCredentialDisplay:
@@ -102,6 +110,33 @@ class TestsFlextAuthCredentialDisplay:
             )
         )
         tm.that(claims, has="sub")
+
+    def test_a_provider_configuration_mapping_hides_its_credentials(self) -> None:
+        """Plain text given in a mapping is held as a secret and never shown."""
+        credentials = ("secret_key", "client_secret", "password")
+        given = dict.fromkeys(credentials, self.MARKER) | {
+            "client_id": "client",
+            "token_endpoint": "https://idp.example.com/token",
+        }
+        auth = FlextAuth()
+        provider = FlextAuthOAuth2Provider(given)
+        tm.ok(auth.register_provider("mapped", provider, configuration=given))
+        fetched = auth.fetch_config("mapped")
+        registration = tm.ok(auth.fetch_registration("mapped"))
+        for shown in (
+            fetched,
+            tm.ok(fetched),
+            provider.settings,
+            registration,
+            registration.configuration,
+        ):
+            tm.that(repr(shown), lacks=self.MARKER)
+            tm.that(str(shown), lacks=self.MARKER)
+        for name in credentials:
+            held = tm.ok(fetched)[name]
+            assert isinstance(held, t.SecretStr)
+            tm.that(held.get_secret_value(), eq=self.MARKER)
+        tm.that(given["client_secret"], eq=self.MARKER)
 
     @FlextInfraTestRunner.nodes.mark.parametrize("form", ["key", "mask", "absent"])
     def test_only_the_key_replaces_the_signing_key(self, form: str) -> None:

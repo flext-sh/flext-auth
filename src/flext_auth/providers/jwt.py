@@ -20,12 +20,12 @@ class FlextAuthJwtProvider(FlextAuthProvider, p.Auth.FlextAuthBaseProvider):
 
     @staticmethod
     def with_configuration(
-        configuration: t.ConfigurationMapping,
+        configuration: t.Auth.ProviderSettings,
     ) -> p.Result[p.Auth.FlextAuthBaseProvider]:
         """Build a JWT replacement using this owner's complete dependency graph.
 
         Args:
-            configuration: Provider configuration mapping with scalar values.
+            configuration: Provider configuration mapping.
 
         Returns:
             A new JWT provider built from the supplied configuration; failure

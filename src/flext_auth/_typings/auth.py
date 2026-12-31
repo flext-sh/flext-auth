@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from typing import Annotated
 
 from flext_api import m, t
@@ -28,6 +28,7 @@ class FlextAuthTypesAuth:
         ),
     ]
 
+    type ProviderSettings = Mapping[str, t.Scalar | t.SecretStr]
     type ManagersManagerValue = t.JsonValue | t.Scalar | Sequence[str]
     type ManagersUserData = MutableMapping[str, ManagersManagerValue]
     type ManagersLogEntry = MutableMapping[str, ManagersManagerValue]

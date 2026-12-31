@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_api import p
@@ -86,7 +86,7 @@ class FlextAuthProtocolsAuthProvider:
 
         def with_configuration(
             self,
-            configuration: t.ConfigurationMapping,
+            configuration: t.Auth.ProviderSettings,
         ) -> p.Result[FlextAuthProtocolsAuthProvider.FlextAuthBaseProvider]: ...
 
     @runtime_checkable
@@ -113,7 +113,7 @@ class FlextAuthProtocolsAuthProvider:
         def provider(self) -> FlextAuthProtocolsAuthProvider.FlextAuthBaseProvider: ...
 
         @property
-        def configuration(self) -> t.ConfigurationMapping | None: ...
+        def configuration(self) -> t.Auth.ProviderSettings | None: ...
 
         @property
         def metadata(
@@ -153,7 +153,7 @@ class FlextAuthProtocolsAuthProvider:
             name: str,
             provider: FlextAuthProtocolsAuthProvider.FlextAuthBaseProvider,
             metadata: FlextAuthProtocolsAuthProvider.ProviderMetadata | None = None,
-            configuration: t.ConfigurationMapping | None = None,
+            configuration: t.Auth.ProviderSettings | None = None,
         ) -> p.Result[bool]:
             """Register the provided implementation under its name.
 
@@ -173,14 +173,14 @@ class FlextAuthProtocolsAuthProvider:
             self, name: str
         ) -> p.Result[FlextAuthProtocolsAuthProvider.ProviderRegistration]: ...
 
-        def fetch_config(self, name: str) -> p.Result[t.ConfigurationMapping]: ...
+        def fetch_config(self, name: str) -> p.Result[t.Auth.ProviderSettings]: ...
 
         def fetch_metadata(
             self, name: str
         ) -> p.Result[FlextAuthProtocolsAuthProvider.ProviderMetadata]: ...
 
         def update_config(
-            self, name: str, settings: t.ConfigurationMapping
+            self, name: str, settings: t.Auth.ProviderSettings
         ) -> p.Result[bool]: ...
 
         def unregister(self, name: str) -> p.Result[bool]: ...
@@ -194,7 +194,7 @@ class FlextAuthProtocolsAuthProvider:
         OAuth2, SAML, etc.).
         """
 
-        def __init__(self, settings: Mapping[str, t.Scalar] | None = None) -> None:
+        def __init__(self, settings: t.Auth.ProviderSettings | None = None) -> None:
             """Initialize provider with optional configuration.
 
             Args:
@@ -204,7 +204,7 @@ class FlextAuthProtocolsAuthProvider:
             ...
 
         @property
-        def settings(self) -> Mapping[str, t.Scalar] | None:
+        def settings(self) -> t.Auth.ProviderSettings | None:
             """Provider configuration mapping."""
             ...
 

@@ -12,7 +12,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableSequence
+from collections.abc import MutableSequence
 from typing import override
 
 from flext_auth import p, r, t
@@ -35,22 +35,22 @@ class FlextAuthRfcProvider(FlextAuthProvider, p.Auth.FlextAuthBaseProvider):
 
     """
 
-    def __init__(self, settings: Mapping[str, t.Primitives] | None = None) -> None:
+    def __init__(self, settings: t.Auth.ProviderSettings | None = None) -> None:
         """Initialize RFC provider base class with optional configuration.
 
         Args:
-            settings: Optional scalar provider settings mapping.
+            settings: Optional provider settings mapping.
 
         """
         super().__init__(settings)
 
     @staticmethod
     def project_to_scalar_config(
-        settings: t.ConfigurationMapping | None,
-    ) -> Mapping[str, t.Primitives] | None:
+        settings: t.Auth.ProviderSettings | None,
+    ) -> t.Auth.ProviderSettings | None:
         """Project provider settings into the RFC base scalar contract.
 
-        Filters out non-primitive values (only keeps str/int/bool entries),
+        Filters out other values (only keeps str/int/bool and secret entries),
         passing ``None`` through. Centralized here so all RFC providers reuse
         the same projection rather than re-implementing the filter.
 
@@ -67,7 +67,7 @@ class FlextAuthRfcProvider(FlextAuthProvider, p.Auth.FlextAuthBaseProvider):
         return {
             key: value
             for key, value in settings.items()
-            if isinstance(value, (bool, int, str))
+            if isinstance(value, (bool, int, str, t.SecretStr))
         }
 
     @property

@@ -10,7 +10,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableSequence
+from collections.abc import MutableSequence
 from typing import override
 
 from flext_auth import c, m, p, t, u
@@ -20,7 +20,7 @@ from flext_auth.providers import FlextAuthOidcProvider
 class FlextAuthKeycloakProvider(FlextAuthOidcProvider):
     """Keycloak realm provider: OIDC validation plus canonical scope derivation."""
 
-    def __init__(self, settings: Mapping[str, t.Primitives] | None = None) -> None:
+    def __init__(self, settings: t.Auth.ProviderSettings | None = None) -> None:
         """Bind the provider to one realm issuer and audience.
 
         Args:

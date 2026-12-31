@@ -72,9 +72,9 @@ class FlextAuth(FlextAuthApplicationService):
             key: value
             for key, value in self.settings.Auth.model_dump().items()
             if isinstance(value, (str, int, bool))
-        } | {"secret_key": self.settings.Auth.secret_key.get_secret_value()}
+        } | {"secret_key": self.settings.Auth.secret_key}
         realm = self.settings.Auth.Keycloak
-        realm_config: t.ConfigurationMapping = {
+        realm_config: t.Auth.ProviderSettings = {
             "issuer": realm.issuer,
             "audience": realm.audience,
         }
@@ -83,7 +83,7 @@ class FlextAuth(FlextAuthApplicationService):
                 t.Auth.ProvidersKey,
                 type[p.Auth.FlextAuthBaseProvider],
                 bool,
-                t.ConfigurationMapping,
+                t.Auth.ProviderSettings,
             ]
         ] = (
             (

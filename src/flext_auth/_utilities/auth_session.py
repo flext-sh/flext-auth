@@ -6,8 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-
 from flext_api import r, u
 
 from flext_auth import FlextAuthTokenSigning, c, m, p, t
@@ -19,7 +17,7 @@ class FlextAuthUtilitiesAuthSession:
     @staticmethod
     def decode_token(
         token: str,
-        config: m.Auth.ProviderConfig | Mapping[str, t.Scalar],
+        config: m.Auth.ProviderConfig | t.Auth.ProviderSettings,
         *,
         verify: bool = True,
     ) -> p.Result[t.Auth.TokensClaimMap]:

@@ -6,12 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableSequence
+from collections.abc import MutableSequence
 from typing import override
 
 from flext_api import FlextApi
 
-from flext_auth import e, m, p, t, u
+from flext_auth import e, m, p, t
 from flext_auth.providers import FlextAuthOAuth2Tokens
 
 
@@ -20,7 +20,7 @@ class FlextAuthOAuth2Provider(FlextAuthOAuth2Tokens):
 
     def __init__(
         self,
-        settings: Mapping[str, t.Scalar],
+        settings: t.Auth.ProviderSettings,
         *,
         requester: p.Api.Requester | None = None,
     ) -> None:
@@ -37,12 +37,9 @@ class FlextAuthOAuth2Provider(FlextAuthOAuth2Tokens):
             ValidationError: If OAuth2 configuration validation failed.
 
         """
-        normalized_config: Mapping[str, t.Scalar] = (
-            u.scalar_mapping_adapter().validate_python(settings)
-        )
-        scalar_config = self.project_to_scalar_config(normalized_config) or {}
+        scalar_config = self.project_to_scalar_config(settings) or {}
         super().__init__(scalar_config)
-        self._oauth2_config: Mapping[str, t.Primitives] = scalar_config
+        self._oauth2_config: t.Auth.ProviderSettings = self.settings or {}
         # Pydantic-typed view of the OAuth2 config — eliminates dict.get + isinstance
         # narrowing at every access site. ProviderConfig owns the field-typing
         # contract and validation centralization.

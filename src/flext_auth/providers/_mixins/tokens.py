@@ -16,7 +16,7 @@ from flext_auth.providers._mixins import FlextAuthProviderCodec
 class FlextAuthProviderToken(FlextAuthProviderCodec):
     """Token generation and refresh operations for JWT providers."""
 
-    _provider_config: Mapping[str, t.Scalar] | None
+    _provider_config: t.Auth.ProviderSettings | None
 
     def generate_token(
         self,
@@ -44,7 +44,7 @@ class FlextAuthProviderToken(FlextAuthProviderCodec):
                 "Provider configuration is required for token generation",
             )
         secret_key_value = settings.get("secret_key")
-        if not isinstance(secret_key_value, str) or not secret_key_value:
+        if not isinstance(secret_key_value, t.SecretStr) or not secret_key_value:
             return r[str].fail("JWT secret_key not configured")
         algorithm_value = settings.get("algorithm")
         algorithm = (
@@ -73,7 +73,9 @@ class FlextAuthProviderToken(FlextAuthProviderCodec):
         audience_value = settings.get("audience")
         if isinstance(audience_value, str) and audience_value:
             claims["aud"] = audience_value
-        return self._encode_token_payload(claims, secret_key_value, algorithm)
+        return self._encode_token_payload(
+            claims, secret_key_value.get_secret_value(), algorithm
+        )
 
     def generate_token_for_user(
         self,
