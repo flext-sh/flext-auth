@@ -18,7 +18,17 @@ from urllib.parse import parse_qs
 
 from flext_infra import FlextInfraTestRunner
 
-from tests import FlextAuthClientCredentials, FlextAuthOAuth2Provider, c, m, p, r, t, tm
+from tests import (
+    FlextAuthClientCredentials,
+    FlextAuthOAuth2Provider,
+    c,
+    e,
+    m,
+    p,
+    r,
+    t,
+    tm,
+)
 
 
 class TestsFlextAuthClientCredentials:
@@ -121,8 +131,13 @@ class TestsFlextAuthClientCredentials:
         with FlextInfraTestRunner.nodes.raises(c.ValidationError) as refused:
             self._source(issuer, **{option: refused_value})
 
-        tm.that(str(refused.value), has=option)
-        tm.that(str(refused.value), lacks="hidden-value")
+        for diagnostic in (
+            str(refused.value),
+            e.error_text(refused.value),
+            str(e.validation_issues(refused.value)),
+        ):
+            tm.that(diagnostic, has=option)
+            tm.that(diagnostic, lacks="hidden-value")
 
     def test_a_caller_cannot_alter_the_cached_header(self) -> None:
         """The shared header is handed out read-only."""
